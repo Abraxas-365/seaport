@@ -98,6 +98,18 @@ Text is cut to `text.MaxMessage`. Images follow the [media limits](#messages-and
 | Markdown of one comment (longer replies are split) | 24000 bytes | `dockjira.MaxComment` | No |
 | Jira API call | 30 s, no redirects, answers read up to 1 MiB | `dockjira` | No |
 
+## Notion docks
+
+| Limit | Value | Constant | Configurable |
+| :--- | :--- | :--- | :--- |
+| Webhook body | 1 MiB | `docknotion.MaxWebhook` | No |
+| Characters of one comment (longer replies are split) | 12000 | `docknotion.MaxComment` | No |
+| Rich-text items of one comment / characters of one item | 100 / 2000 UTF-16 units (Notion's) | `docknotion` | No |
+| Verification requests to a dock's webhook | 5 a minute (`429` past it) | `docknotion.VerificationsPerMinute` | No |
+| Reading a page's title for a conversation's name | 5 s (skipped past it) | `docknotion` | No |
+| Notion API call | 30 s, no redirects, answers read up to 1 MiB; `429`/`503`/`529` retried twice after `Retry-After` (at most 20 s); posting a comment only after a `429` | `docknotion` | No |
+| Posted comments remembered (to recognize their webhook) | 7 days | `docknotion` | No |
+
 ## GitHub docks
 
 | Limit | Value | Constant | Configurable |

@@ -148,6 +148,7 @@ internal/
                       dockgithub (GitHub App: stdlib REST, no SDK),
                       dockjira (Jira Cloud: stdlib REST + goldmark),
                       dockslack (Slack app: stdlib REST, no SDK),
+                      docknotion (Notion connection: stdlib REST, no SDK),
                       dockwebhook (generic JSON webhook: stdlib, text/template),
                       dockdatadog (Datadog webhooks integration: stdlib),
                       dockemail (IMAP via go-imap + MIME via go-message, SMTP stdlib)}
@@ -284,7 +285,7 @@ web/                  React SPA, embedded (web.Dist) and served by httpx.SPA at 
   `app.Get/Post/…/All("/path", h)`, as "METHOD /path"): every root route (outside `/api/v1/`) is
   wrapped in the admin or crew authenticator or listed with its reason in
   `publicRoutes` (`ALL /*` the web app, `/healthz`, GitHub's redirects, webhook and
-  Actions endpoint, Jira's webhook, the generic `POST /hooks/{dock}` and
+  Actions endpoint, Jira's and Notion's webhooks, the generic `POST /hooks/{dock}` and
   `POST /datadog/webhook/{dock}`, which carry their own proof: a sealed state, the App's HMAC, a GitHub
   Actions OIDC token for this port or the dock's secret as
   HMAC/bearer/token).
@@ -534,7 +535,7 @@ net/http mux; only `/healthz` answers 405.
   `dock.Messenger.Open` (routed to the owner like `Send`; `Gateway.Open`:
   Slack posts the first message to the channel and `<channel>/<ts>` is the
   chat, remembered in `slack_threads`; WhatsApp and `api` name the chat by
-  the target and send the message there; GitHub, Jira, webhook, Datadog and email refuse). The send
+  the target and send the message there; GitHub, Jira, Notion, webhook, Datadog and email refuse). The send
   goes *first* (a Slack thread's ts exists only once posted; limits are
   checked before, `OutboundCounts`), then `conversation.Commands.Open`
   upserts the conversation under the dock's customs lock with `Access =
@@ -1409,6 +1410,50 @@ net/http mux; only `/healthz` answers 405.
   ExternalID, else `comment-<id>`). Files are a `Business` refusal. A 401/403
   from Jira makes the dock `logged_out`; unlink deletes the row (nothing is
   revoked in Jira).
+- Notion docks (`docknotion`, migration 00054, guide `docs/guides/notion.md`):
+  a dock is one internal Notion connection, linked by `PUT
+  /api/v1/docks/{id}/notion` (`{token}`, checked with `GET /v1/users/me`,
+  which names the bot id and the workspace = the dock's address).
+  `notion_workspaces` holds the token and the webhook verification token
+  sealed (info `seaport notion v1`, purpose `notion\x00<dock>\x00<field>`;
+  counted by `bootstrap.SecretKey`). Relinking the same bot (connection) keeps
+  the verification; another one resets it and the remembered rows. The
+  verification is two-step on purpose: the subscription's verification POST
+  to the public `POST /notion/webhook/{dock}` only *offers* a pending token
+  (`OfferVerification`, counted in `verification_offers`; at most
+  `VerificationsPerMinute` a dock, then `429`; `409` once verified). The
+  pending token is shown in `GET …/notion` only to `docks:write` (it
+  becomes the signing key); `offers` > 1 warns that someone else posted
+  one. An admin confirms it after Notion accepted it (`POST
+  …/notion/verification`, must equal the pending one, so a token that
+  replaced it since isn't confirmed by mistake; `DELETE` forgets it for a
+  new subscription). Until then every event is `401`. The confirmation is
+  only as good as the admin's word that Notion accepted the token. Events need `X-Notion-Signature:
+  sha256=<hmac(body, confirmed token)>` (constant time). The webhook only
+  says "comment.created": a cheap `screen` (type, workspace, ids, other
+  bots dropped: no loops; the dock's bot → `Own`), then the comment is read
+  (`GET /v1/comments/{id}`; 403/404 = not shared/no capability → ignored),
+  then `forward` (page title bounded by `titleWithin` 5 s, `Receive`), all
+  before the answer like Jira's: `200 received` / `recorded` (own) with the
+  ship id, so a failure lets Notion deliver it again and a redelivery is
+  the same ship (`ExternalID`). Wakes on: a real mention of the dock's bot (dropped
+  from the text, `(mentioned you)` when bare), `@<agent>` of the team typed
+  as text (`agent.Mentioned`; `docknotion.Teams` bound late), or any comment
+  in a discussion remembered in `notion_discussions` (recorded once a
+  non-held, non-own message is received). Chat = `<page>/<discussion>`
+  (group, addressed, handles chat + page), ship ids `comment-<id>`, sender
+  handle the user id; text is control-stripped. `Send` splits Markdown into
+  comments (`MaxComment` 12000 chars; ≤100 rich-text items of ≤2000 chars,
+  counted in UTF-16 units like Notion, cut between runes;
+  `richtext.go`: bold/italic/strike/code/https links; headings bold, lists
+  `•`, tables as `a | b`) posted with `discussion_id`, each remembered in
+  `notion_comments` (7 days) so its webhook maps back to the stored message
+  (`ownGrace` 3 s wait for a send still in flight). The client retries
+  429/503/529 after `Retry-After`, but a POST only after a 429 (an
+  overloaded Notion may have posted it already). Files are a `Business`
+  refusal; no `Open` (no destinations). A 401 makes the dock `logged_out`;
+  unlink deletes the row (nothing changes in Notion).
+  `SEAPORT_NOTION_API_URL` points tests at a fake (`notion_e2e_test.go`).
 - Slack docks (`dockslack`, migration 00026): a dock is one Slack app,
   connected two ways. Flow A: `POST /api/v1/docks/{id}/slack/create` trades
   the user's configuration token (used once, never stored) for the app
@@ -1594,7 +1639,7 @@ net/http mux; only `/healthz` answers 405.
 - `SEAPORT_SECRET_KEY` (required in iam mode) else `SEAPORT_SECRET_KEY_FILE`,
   generated on first start (`bootstrap.SecretKey`: temp file 0600, fsync,
   link into place) — never while `wa_devices`, `agent_secrets`,
-  `ship_attachments`, `hosting_homes`, `github_apps`, `jira_sites`, `slack_apps` , `webhook_docks` or `email_accounts` has rows (a new key can't open them: start refuses). `dockwa.Open` opens one device first (`CheckKey`),
+  `ship_attachments`, `hosting_homes`, `github_apps`, `jira_sites`, `slack_apps` , `webhook_docks`, `email_accounts`, `datadog_docks` or `notion_workspaces` has rows (a new key can't open them: start refuses). `dockwa.Open` opens one device first (`CheckKey`),
   so a changed key stops the start instead of failing every dock.
   `internal/seal` derives the WhatsApp key by HKDF (info
   `seaport whatsapp v1`); the auth sealer's legacy derivation differs, so

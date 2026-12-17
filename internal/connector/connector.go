@@ -832,6 +832,9 @@ func prompt(d ship.Delivery, autoReply bool, ok shown, catch catchUpOf, self ide
 	if c.Channel == dock.ChannelSlack {
 		b.WriteString(slackHint(c.ExternalID, title))
 	}
+	if c.Channel == dock.ChannelNotion {
+		b.WriteString(notionHint(c.ExternalID, title))
+	}
 	answer, answerable := answerDoor(d)
 	switch {
 	case autoReply && !answerable:

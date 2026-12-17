@@ -66,6 +66,7 @@ var publicRoutes = map[string]string{
 	"POST /slack/events/{dock}":    "Slack's Events API: checks the HMAC signature (and its five-minute timestamp window) with that dock's app signing secret; url_verification is answered before the secret is known",
 	"POST /hooks/{dock}":           "generic webhook docks: checks that dock's secret (bearer, X-Seaport-Token, HMAC signature or ?token=) in constant time; unknown dock and wrong secret are the same 404",
 	"POST /datadog/webhook/{dock}": "Datadog docks: checks that dock's secret (X-Seaport-Token or bearer) in constant time; unknown dock and wrong secret are the same 404",
+	"POST /notion/webhook/{dock}":  "Notion's webhook subscription: the one-time verification request only stores its token as pending (an admin confirms it, so a token someone else posts verifies nothing); events need the HMAC signature (X-Notion-Signature) with the confirmed token, in constant time",
 	"POST /github/actions/{dock}":  "GitHub Actions: checks the job's OIDC token (GitHub's signature, audience = this port) and that the dock's App is installed on its repository",
 }
 

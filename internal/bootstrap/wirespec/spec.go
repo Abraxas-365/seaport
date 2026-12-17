@@ -17,6 +17,7 @@ import (
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockemail"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockgithub"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockjira"
+	"github.com/Abraxas-365/seaport/internal/dock/adapters/docknotion"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockslack"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockwa"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockwebhook"
@@ -66,6 +67,9 @@ func Spec() wire.Spec {
 			"GitHubManifest":     of[dockgithub.Manifest](),
 			"JiraSite":           of[dockjira.SiteInfo](),
 			"JiraInfo":           of[dockjira.Info](),
+			"NotionWorkspace":    of[docknotion.WorkspaceInfo](),
+			"NotionVerification": of[docknotion.Verification](),
+			"NotionInfo":         of[docknotion.Info](),
 			"SlackApp":           of[dockslack.AppInfo](),
 			"SlackInfo":          of[dockslack.Info](),
 			"WebhookTemplate":    of[dockwebhook.Template](),
@@ -183,6 +187,7 @@ func Spec() wire.Spec {
 			{Name: "ToolStatus", Pkg: "crew", Anchor: "ToolPending"},
 			{Name: "Approve", Pkg: "agent", Anchor: "ApproveAllow", Also: []string{""}},
 			{Name: "EmailTLS", Pkg: "dock/adapters/dockemail", Anchor: "TLS"},
+			{Name: "NotionVerificationState", Pkg: "dock/adapters/docknotion", Anchor: "VerificationNone"},
 			{Name: "Harness", Pkg: "hosting", Anchor: "HarnessRness"},
 			{Name: "RepoConfig", Pkg: "hosting", Anchor: "RepoConfigTrust"},
 			{Name: "WorkspaceKind", Pkg: "hosting", Anchor: "WorkspacePersistent"},
@@ -194,19 +199,20 @@ func Spec() wire.Spec {
 			{Name: "LoginState", Pkg: "hosting", Anchor: "LoginStarting"},
 		},
 		FieldEnums: map[wire.Field]string{
-			field[crew.ActivityItem]("Kind"):     "ActivityKind",
-			field[ship.TurnTool]("Status"):       "ToolStatus",
-			field[agent.Profile]("Approve"):      "Approve",
-			field[dockemail.Endpoint]("TLS"):     "EmailTLS",
-			field[hosting.Home]("Harness"):       "Harness",
-			field[hosting.Machine]("RepoConfig"): "RepoConfig",
-			field[hosting.Machine]("Workspace"):  "WorkspaceKind",
-			field[hosting.Resources]("Size"):     "ResourceSize",
-			field[hosting.Browser]("Engine"):     "BrowserEngine",
-			field[hosting.BrowserEvent]("State"): "BrowserState",
-			field[hosting.Build]("State"):        "BuildState",
-			field[hosting.Slot]("State"):         "SlotState",
-			field[hosting.Login]("State"):        "LoginState",
+			field[crew.ActivityItem]("Kind"):        "ActivityKind",
+			field[ship.TurnTool]("Status"):          "ToolStatus",
+			field[agent.Profile]("Approve"):         "Approve",
+			field[dockemail.Endpoint]("TLS"):        "EmailTLS",
+			field[docknotion.Verification]("State"): "NotionVerificationState",
+			field[hosting.Home]("Harness"):          "Harness",
+			field[hosting.Machine]("RepoConfig"):    "RepoConfig",
+			field[hosting.Machine]("Workspace"):     "WorkspaceKind",
+			field[hosting.Resources]("Size"):        "ResourceSize",
+			field[hosting.Browser]("Engine"):        "BrowserEngine",
+			field[hosting.BrowserEvent]("State"):    "BrowserState",
+			field[hosting.Build]("State"):           "BuildState",
+			field[hosting.Slot]("State"):            "SlotState",
+			field[hosting.Login]("State"):           "LoginState",
 		},
 		Raw: map[wire.Field]string{
 			// "" in an update: the call's status didn't change

@@ -18,7 +18,7 @@ import (
 
 // SecretKey is SEAPORT_SECRET_KEY, or else the key in cfg.SecretKeyFile,
 // generated there (0600) on first start. It seals the WhatsApp store,
-// agent secrets, message media, harness homes, GitHub Apps, Jira sites, Slack Apps and webhook secrets, so a new key is never generated while sealed values exist:
+// agent secrets, message media, harness homes, GitHub Apps, Jira sites, Slack Apps, Notion connections and webhook secrets, so a new key is never generated while sealed values exist:
 // that would lose them (every dock linked again, every secret set again).
 func SecretKey(ctx context.Context, cfg config.Server, db *sqlx.DB) (string, error) {
 	if cfg.SecretKey != "" {
@@ -35,7 +35,7 @@ func SecretKey(ctx context.Context, cfg config.Server, db *sqlx.DB) (string, err
 	var sealed bool
 	// environment_secrets exists only until migration 00046 (Build loads
 	// the key before it, to reseal them as agent secrets).
-	if err := db.GetContext(ctx, &sealed, `SELECT EXISTS (SELECT 1 FROM wa_devices) OR EXISTS (SELECT 1 FROM agent_secrets) OR EXISTS (SELECT 1 FROM ship_attachments) OR EXISTS (SELECT 1 FROM hosting_homes) OR EXISTS (SELECT 1 FROM github_apps) OR EXISTS (SELECT 1 FROM jira_sites) OR EXISTS (SELECT 1 FROM slack_apps) OR EXISTS (SELECT 1 FROM webhook_docks) OR EXISTS (SELECT 1 FROM email_accounts) OR EXISTS (SELECT 1 FROM datadog_docks)`); err != nil {
+	if err := db.GetContext(ctx, &sealed, `SELECT EXISTS (SELECT 1 FROM wa_devices) OR EXISTS (SELECT 1 FROM agent_secrets) OR EXISTS (SELECT 1 FROM ship_attachments) OR EXISTS (SELECT 1 FROM hosting_homes) OR EXISTS (SELECT 1 FROM github_apps) OR EXISTS (SELECT 1 FROM jira_sites) OR EXISTS (SELECT 1 FROM slack_apps) OR EXISTS (SELECT 1 FROM webhook_docks) OR EXISTS (SELECT 1 FROM email_accounts) OR EXISTS (SELECT 1 FROM datadog_docks) OR EXISTS (SELECT 1 FROM notion_workspaces)`); err != nil {
 		return "", errx.Wrap(err, "check sealed values", errx.TypeInternal)
 	}
 	if !sealed {
@@ -50,7 +50,7 @@ func SecretKey(ctx context.Context, cfg config.Server, db *sqlx.DB) (string, err
 		}
 	}
 	if sealed {
-		return "", errx.Validation("the WhatsApp store, the agent secrets, message media, harness homes, GitHub Apps, Jira sites, Slack Apps, webhook secrets or email accounts hold values sealed with a key that is not here: restore " + path +
+		return "", errx.Validation("the WhatsApp store, the agent secrets, message media, harness homes, GitHub Apps, Jira sites, Slack Apps, Notion connections, webhook secrets or email accounts hold values sealed with a key that is not here: restore " + path +
 			" (or set SEAPORT_SECRET_KEY to that key); a new key can't open them")
 	}
 	return generateKeyFile(path)

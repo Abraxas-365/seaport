@@ -26,6 +26,7 @@ import {
   ErrorState,
   GitHubMark,
   JiraMark,
+  NotionMark,
   PageHeader,
   SlackMark,
   type ChoiceOption,
@@ -60,6 +61,13 @@ const channelOptions: ChoiceOption<Channel>[] = [
     icon: JiraMark,
     tone: "info",
     description: "Una cuenta de servicio de Jira Cloud: menciona a tus agentes en los comentarios de un issue.",
+  },
+  {
+    value: "notion",
+    label: "Notion",
+    icon: NotionMark,
+    tone: "neutral",
+    description: "Una integración interna de Notion: menciónala o nombra a un agente en un comentario de una página.",
   },
   {
     value: "slack",
@@ -100,6 +108,7 @@ const defaultName: Record<Channel, string> = {
   webhook: "Webhook",
   email: "Correo",
   datadog: "Datadog",
+  notion: "Notion",
 }
 const namePlaceholder: Record<Channel, string> = {
   whatsapp: "Mi WhatsApp",
@@ -110,6 +119,7 @@ const namePlaceholder: Record<Channel, string> = {
   webhook: "Alertas de tus sistemas",
   email: "Soporte por correo",
   datadog: "Monitores de producción",
+  notion: "Documentos en Notion",
 }
 
 export function DocksPage() {
@@ -136,7 +146,7 @@ export function DocksPage() {
           <EmptyState
             icon={Anchor}
             title="El puerto no tiene muelles"
-            description={write ? "Crea uno para recibir mensajes de Slack, GitHub, Jira, WhatsApp o tus sistemas." : "Aún no hay muelles en tu organización."}
+            description={write ? "Crea uno para recibir mensajes de Slack, GitHub, Jira, Notion, WhatsApp o tus sistemas." : "Aún no hay muelles en tu organización."}
             action={write && <NewDockDialog />}
           />
         ) : (

@@ -42,6 +42,7 @@ export const channelLabel: Record<Channel, string> = {
   webhook: "Webhook",
   email: "Correo",
   datadog: "Datadog",
+  notion: "Notion",
 }
 
 /** Whether the crew can answer on a channel (mirrors dock.Channel.Replies). */
@@ -54,6 +55,7 @@ export const channelReplies: Record<Channel, boolean> = {
   webhook: false,
   email: true,
   datadog: false,
+  notion: true,
 }
 
 /** Whether a channel can open a conversation at a destination (mirrors dock.Channel.Opens). */
@@ -66,6 +68,7 @@ export const channelOpens: Record<Channel, boolean> = {
   webhook: false,
   email: false,
   datadog: false,
+  notion: false,
 }
 
 /** GitHub's mark (lucide has no brand icons). */
@@ -82,6 +85,17 @@ export function JiraMark({ className, ...props }: React.ComponentProps<"svg">) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className} {...props}>
       <path d="M11.571 11.513H0a5.218 5.218 0 0 0 5.232 5.215h2.13v2.057A5.215 5.215 0 0 0 12.575 24V12.518a1.005 1.005 0 0 0-1.005-1.005zm5.723-5.756H5.736a5.215 5.215 0 0 0 5.215 5.214h2.129v2.058a5.218 5.218 0 0 0 5.215 5.214V6.758a1.001 1.001 0 0 0-1.001-1.001zM23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z" />
+    </svg>
+  )
+}
+
+/** Notion's "N" cube, simplified (lucide has no brand icons). */
+export function NotionMark({ className, ...props }: React.ComponentProps<"svg">) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden className={className} {...props}>
+      <path d="M2.5 3.2 10.6 2.5l2.9 2v9l-9.1.6-1.9-2.4z" />
+      <path d="M2.5 3.2 4.6 5.2l8.9-.7M4.6 5.2v8.9" />
+      <path d="M6.6 12V7.2l3.7 4.6V6.9" strokeLinecap="round" />
     </svg>
   )
 }
@@ -120,7 +134,9 @@ export function ChannelIcon({
                 ? Mail
                 : channel === "datadog"
                   ? Activity
-                  : Webhook
+                  : channel === "notion"
+                    ? NotionMark
+                    : Webhook
   return (
     <span
       className={cn(
@@ -139,7 +155,9 @@ export function ChannelIcon({
                     ? "bg-[oklch(0.94_0.05_45)] text-[oklch(0.5_0.14_45)] dark:bg-[oklch(0.3_0.06_45)] dark:text-[oklch(0.85_0.1_45)]"
                     : channel === "datadog"
                       ? "bg-[oklch(0.93_0.07_300)] text-[oklch(0.45_0.18_300)] dark:bg-[oklch(0.3_0.08_300)] dark:text-[oklch(0.85_0.1_300)]"
-                      : "bg-secondary text-secondary-foreground",
+                      : channel === "notion"
+                        ? "bg-background text-foreground ring-1 ring-border"
+                        : "bg-secondary text-secondary-foreground",
         size === "sm" && "size-6 [&_svg]:size-3.5",
         size === "md" && "size-8 [&_svg]:size-4",
         size === "lg" && "size-11 rounded-xl [&_svg]:size-5",

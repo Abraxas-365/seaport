@@ -172,6 +172,15 @@ export function useJira(dock: string, enabled = true) {
   return useQuery({ queryKey: keys.jira(dock), queryFn: () => api.jira(dock), enabled: enabled && can(Perm.DocksRead) })
 }
 
+/**
+ * A Notion dock's connection and webhook verification (the token never
+ * comes back; a pending verification token does, until it is confirmed).
+ */
+export function useNotion(dock: string, enabled = true) {
+  const can = useCan()
+  return useQuery({ queryKey: keys.notion(dock), queryFn: () => api.notion(dock), enabled: enabled && can(Perm.DocksRead) })
+}
+
 /** An email dock's mailbox (the password never comes back). */
 export function useEmail(dock: string, enabled = true) {
   const can = useCan()

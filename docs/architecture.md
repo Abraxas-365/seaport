@@ -19,7 +19,7 @@ What each domain owns:
 
 | Domain | Owns |
 | :--- | :--- |
-| `dock` | channel accounts (WhatsApp, `api`, GitHub, Jira, Slack, webhook), gateways, dock ownership across processes |
+| `dock` | channel accounts (WhatsApp, `api`, GitHub, Jira, Notion, Slack, webhook), gateways, dock ownership across processes |
 | `conversation` | chats and customs (`Decide`, `Admit`: who may wake an agent) |
 | `ship` | messages, the delivery queue, attachments, outbound limits |
 | `crew` | the wire protocol, crew tokens, presence of connected agents, the MCP tools |
@@ -42,7 +42,7 @@ internal/dock/
     dockhttp/                   admin HTTP handlers
     dockwa/ dockapi/            channel gateways (whatsmeow, api)
     dockgithub/ dockjira/       channel gateways (GitHub App, Jira Cloud,
-    dockslack/                  Slack app: stdlib REST, no SDK)
+    dockslack/ docknotion/      Slack app, Notion connection: stdlib REST, no SDK)
     dockwebhook/                generic JSON webhook endpoint (templates: stdlib)
 ```
 

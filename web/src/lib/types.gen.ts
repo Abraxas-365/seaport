@@ -42,6 +42,7 @@ export type Channel =
   | "webhook"
   | "email"
   | "datadog"
+  | "notion"
 
 /** ConversationKind is the shape of a conversation. */
 export type ConversationKind = "direct" | "group" | "self"
@@ -85,6 +86,8 @@ export type LoginState =
   | "verifying"
   | "done"
   | "failed"
+
+export type NotionVerificationState = "none" | "pending" | "verified"
 
 /** ProvenanceKind says who wrote an entry. */
 export type ProvenanceKind = "agent" | "user"
@@ -1157,6 +1160,51 @@ export interface MemberApiKey {
   state: string
   expires_at: string | null
   last_used_at: string | null
+  created_at: string
+}
+
+/** NotionInfo is the Notion side of a dock. */
+export interface NotionInfo {
+  workspace: NotionWorkspace | null
+  /**
+   * WebhookURL is where Notion must reach this port; Reachable is false
+   * when it can't be on the internet (loopback, plain http).
+   */
+  webhook_url: string
+  reachable: boolean
+  verification: NotionVerification
+}
+
+/**
+ * NotionVerification is the state of the webhook subscription's verification
+ * token (one of the Verification* states).
+ */
+export interface NotionVerification {
+  state: NotionVerificationState
+  /**
+   * Token is the pending token, shown only to callers who may confirm it
+   * (docks:write): once confirmed it signs events.
+   */
+  token?: string
+  received_at?: string
+  verified_at?: string
+  /**
+   * Offers is how many tokens reached the webhook since the last reset:
+   * Notion sends one per subscription or "Resend token", so more warns
+   * that someone else posted one.
+   */
+  offers: number
+}
+
+/**
+ * NotionWorkspace is a Notion dock's connection as the admin API shows it
+ * (no token).
+ */
+export interface NotionWorkspace {
+  workspace_id: string
+  workspace_name: string
+  bot_id: string
+  bot_name: string
   created_at: string
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/Abraxas-365/seaport/internal/crew"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockgithub"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockjira"
+	"github.com/Abraxas-365/seaport/internal/dock/adapters/docknotion"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockslack"
 	"github.com/Abraxas-365/seaport/internal/hosting"
 	"github.com/Abraxas-365/seaport/internal/httpx"
@@ -65,6 +66,7 @@ func TestBodyLimitCoversTheBiggestBodies(t *testing.T) {
 		{"github webhook", "POST", dockgithub.WebhookPath + "x", dockgithub.MaxWebhook, true},
 		{"jira webhook", "POST", dockjira.WebhookPath + "x", dockjira.MaxWebhook, true},
 		{"slack events", "POST", dockslack.EventsPath + "x", dockslack.MaxEvent, true},
+		{"notion webhook", "POST", docknotion.WebhookPath + "x", docknotion.MaxWebhook, true},
 		{"admin json", "POST", "/api/v1/ships", httpx.MaxJSONBody, true},
 		{"unknown", "POST", "/nope", httpx.MaxJSONBody, true},
 	} {

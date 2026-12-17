@@ -10,6 +10,7 @@ import type {
   EmailInfo,
   EmailLink,
   JiraInfo,
+  NotionInfo,
   SlackInfo,
   WebhookInfo,
   WebhookTemplate,
@@ -203,6 +204,11 @@ export const api = {
   email: (id: string) => request<EmailInfo>("GET", `${v1}/docks/${id}/email`),
   linkEmail: (id: string, body: EmailLink) => request<EmailInfo>("PUT", `${v1}/docks/${id}/email`, body),
   rotateJiraSecret: (id: string) => request<JiraInfo>("POST", `${v1}/docks/${id}/jira/secret`),
+  notion: (id: string) => request<NotionInfo>("GET", `${v1}/docks/${id}/notion`),
+  linkNotion: (id: string, token: string) => request<NotionInfo>("PUT", `${v1}/docks/${id}/notion`, { token }),
+  confirmNotionVerification: (id: string, verificationToken: string) =>
+    request<NotionInfo>("POST", `${v1}/docks/${id}/notion/verification`, { verification_token: verificationToken }),
+  forgetNotionVerification: (id: string) => request<NotionInfo>("DELETE", `${v1}/docks/${id}/notion/verification`),
   webhook: (id: string) => request<WebhookInfo>("GET", `${v1}/docks/${id}/webhook`),
   saveWebhook: (id: string, body: { template: WebhookTemplate; sample?: unknown }) =>
     request<WebhookInfo>("PUT", `${v1}/docks/${id}/webhook`, body),
