@@ -19,7 +19,7 @@ type nativeRoutes struct {
 	// admin: the Register of each migrated domain's admin routes.
 	admin []func(httpx.Router)
 	// public: routes outside /api/ that carry their own proof (a sealed
-	// state, a signature): the GitHub, Jira and Slack docks'.
+	// state, a signature): the GitHub, Jira, Slack and Notion docks'.
 	public      []func(httpx.Router)
 	githubToken fiber.Handler
 	// events is the SSE stream (GET /api/v1/events).

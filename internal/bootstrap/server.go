@@ -12,6 +12,7 @@ import (
 	"github.com/Abraxas-365/seaport/internal/crew"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockgithub"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockjira"
+	"github.com/Abraxas-365/seaport/internal/dock/adapters/docknotion"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockslack"
 	"github.com/Abraxas-365/seaport/internal/errx"
 	"github.com/Abraxas-365/seaport/internal/hosting"
@@ -55,6 +56,7 @@ var bodyTiers = []bodyTier{
 	{method: http.MethodPost, path: dockgithub.WebhookPath, prefix: true, limit: dockgithub.MaxWebhook},
 	{method: http.MethodPost, path: dockjira.WebhookPath, prefix: true, limit: dockjira.MaxWebhook},
 	{method: http.MethodPost, path: dockslack.EventsPath, prefix: true, limit: dockslack.MaxEvent},
+	{method: http.MethodPost, path: docknotion.WebhookPath, prefix: true, limit: docknotion.MaxWebhook},
 }
 
 // bodyLimit is the largest limit of any tier: fasthttp's global ceiling.

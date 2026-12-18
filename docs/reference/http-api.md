@@ -124,6 +124,7 @@ No credentials, and nothing about any organization.
 | `POST` | `/hooks/{dock}` | A call to a webhook dock. Proof (else `404`, the same answer as an unknown dock): `Authorization: Bearer <secret>`, `X-Seaport-Token: <secret>`, `X-Seaport-Signature: sha256=<hex HMAC-SHA256 of the body>` or `?token=<secret>`; body up to 1 MiB, a JSON object or an array of up to 20 objects (`415` otherwise, `400` for an empty or longer array); 60 calls a minute per dock, else `429` with `Retry-After`. `202` `{"accepted":n,"ignored":m}` (`ignored`: already stored, by external id; events are stored one by one, so after a failure retry the whole body). See [Webhooks](../guides/webhooks.md). |
 | `POST` | `/datadog/webhook/{dock}` | An alert from Datadog's Webhooks integration for a Datadog dock. Proof (else `404`, the same answer as an unknown dock): `X-Seaport-Token: <secret>` or `Authorization: Bearer <secret>`; body up to 1 MiB, a JSON object with the dock's payload (`415` otherwise, `400` without `alert_id`); 60 calls a minute per dock, else `429` with `Retry-After`. `202` `{"accepted":true,"mirrored":false,"conversation_id":"…"}` (`accepted` false: already stored, by event id; `mirrored` true: this alert opened a conversation at the dock's [mirror](../guides/mirrors.md)). See [Datadog](../guides/datadog.md). |
 | `POST` | `/jira/webhook/{dock}` | A Jira webhook or Automation rule for a Jira dock. Proof (else `401`): `X-Hub-Signature: sha256=<hex HMAC-SHA256 of the body>` with the dock's webhook secret, or `Authorization: Bearer <secret>`; body up to 5 MiB. `202` `{"status":"received","ship_id":"…","created":true}` for a message that called the account or an agent, `{"status":"recorded",…}` for a comment of the account itself, `{"status":"ignored"}` for everything else. `404` for a dock with no site. See [Jira](../guides/jira.md). |
+| `POST` | `/notion/webhook/{dock}` | A Notion webhook subscription for a Notion dock (body up to 1 MiB). A body with `verification_token` keeps it as the dock's pending token (`200` `{"status":"pending"}`; `409` once the webhook is verified; `429` past 5 a minute per dock). Any other event needs a confirmed verification and `X-Notion-Signature: sha256=<hex HMAC-SHA256 of the body>` keyed with it (else `401`). Seaport reads the comment and stores the message before answering: `200` `{"status":"received","ship_id":"…","created":true}` for a comment that mentions the connection or a team agent or follows up a thread the crew answers in (`created` is `false` for a repeated delivery), `{"status":"recorded",…}` for the connection's own comment, `{"status":"ignored"}` for everything else. A failure answers an error, so Notion delivers the event again. `404` for a dock with no connection. See [Notion](../guides/notion.md). |
 | `GET` | `/slack/oauth/callback` | Slack's redirect after a dock's app install (`code`, `state`; or `error`). Seaport trades the code, keeps the bot token and redirects to the dock's page (`?slack=installed`, or `?slack_error=…`). A bad or expired `state` is `401`. |
 | `POST` | `/slack/events/{dock}` | The app's Events API endpoint, signed with its signing secret (`X-Slack-Signature` v0 HMAC over `X-Slack-Request-Timestamp`, at most 5 minutes old, else `401`; body up to 3 MiB). `url_verification` is answered with its `challenge` even before the dock has an app. Otherwise it answers at once (Slack waits 3 seconds): `200` `{"status":"accepted"}` for a message for the crew, which Seaport then reads (names, images) and stores in the background, so the ship appears moments later (a Slack retry is dropped by the message's external id); `200` `{"status":"ignored"}` for everything else. `404` for a dock with no app. See [Slack](../guides/slack.md). |
 
@@ -161,13 +162,13 @@ All under `/api/v1`. "Read" and "write" below are the permissions of [Permission
 | Method | Path | Permission | Body and response |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/docks` | `docks:read` | Paginated docks. |
-| `POST` | `/docks` | `docks:write` | Body `{"channel":"whatsapp"\|"api"\|"github"\|"jira"\|"slack"\|"webhook"\|"email"\|"datadog","name":"…"}`. `201` with the dock. `422 QUOTA_EXCEEDED` (`docks`) over the limit. |
+| `POST` | `/docks` | `docks:write` | Body `{"channel":"whatsapp"\|"api"\|"github"\|"jira"\|"slack"\|"webhook"\|"email"\|"datadog"\|"notion","name":"…"}`. `201` with the dock. `422 QUOTA_EXCEEDED` (`docks`) over the limit. |
 | `GET` | `/docks/{id}` | `docks:read` | The dock, with `qr_code` while a WhatsApp dock is linking. |
 | `PATCH` | `/docks/{id}` | `docks:write` | Body with any of `name`, `replies` and `tools` (at least one; `tools` names only the switches to change, e.g. `{"tools":{"history":false}}`). The dock. `replies: false` makes the dock a [trigger](../guides/linked-conversations.md#docks-that-only-trigger): its messages still wake the agent, a reply there is refused (`422`). `replies: true` is refused (`422`) while the dock has a [mirror](../guides/mirrors.md). `tools` are the [agent tools](../guides/agents-and-routing.md#what-agents-may-read) of the dock. |
 | `PUT` | `/docks/{id}/mirror` | `docks:write` | Body `{"mirror":{"dock_id":"…","destination":"oncall"}}` or `{"mirror":null}`. The dock, with its `mirror`. The [mirror](../guides/mirrors.md) is where Seaport opens a conversation for every new thread that arrives on a dock that only triggers: a destination of another dock of the organization whose replies are on. `404` for a missing dock or destination, `422` for a dock that replies (turn its replies off first), a target that can't reply, or the dock itself. Removing the destination removes the mirror. |
 | `DELETE` | `/docks/{id}` | `docks:write` | `204`. Deletes its conversations and ships. |
 | `POST` | `/docks/{id}/relink` | `docks:write` | Starts pairing again. The dock. |
-| `POST` | `/docks/{id}/unlink` | `docks:write` | Logs the device out (a GitHub dock: uninstalls and forgets its App; a Jira dock: forgets its site, token and secret; a Slack dock: uninstalls the app it created and forgets it; a webhook dock: forgets its secret and template; a Datadog dock: forgets its secret and mirror; an email dock: forgets the mailbox, its password and its threads). The dock. |
+| `POST` | `/docks/{id}/unlink` | `docks:write` | Logs the device out (a GitHub dock: uninstalls and forgets its App; a Jira dock: forgets its site, token and secret; a Notion dock: forgets its connection, token and verification; a Slack dock: uninstalls the app it created and forgets it; a webhook dock: forgets its secret and template; a Datadog dock: forgets its secret and mirror; an email dock: forgets the mailbox, its password and its threads). The dock. |
 | `POST` | `/docks/{id}/ships` | `ships:write` | Injects an inbound message into an `api` dock. See below. |
 | `GET` | `/docks/{id}/destinations` | `docks:read` | The dock's [destinations](../guides/destinations.md), sorted by name, each with the dock's `channel`. |
 | `PUT` | `/docks/{id}/destinations/{name}` | `docks:write` | Body `{"target":"…","title":"…"}` (`title` optional). Creates or updates the destination; `200` with it. `400` for a bad name (`^[a-z0-9][a-z0-9_-]{0,63}$`), `422` on a dock whose replies are off or past 64 destinations. |
@@ -286,6 +287,32 @@ What the dock does to a message once an agent has it (queued for one; held messa
 ```
 
 `site` is `null` until the dock is linked. `secret` appears only in the answers that made it (first link, rotate). `reachable` is `false` when `SEAPORT_PUBLIC_URL` is plain `http` or loopback. `hosts` is the site allow-list. See [Jira](../guides/jira.md).
+
+### Notion docks
+
+| Method | Path | Permission | Body and response |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/docks/{id}/notion` | `docks:read` | The dock's connection and webhook verification (below). Never the connection's token; the pending verification token only with `docks:write`. `422` for a dock of another channel. |
+| `PUT` | `/docks/{id}/notion` | `docks:write` | Body `{"token":"ntn_…"}`. Seaport checks it with `GET /v1/users/me` (`422` if Notion refuses it), stores it sealed and links the dock (address = the workspace's name). The same connection keeps its verification; another one resets it. |
+| `POST` | `/docks/{id}/notion/verification` | `docks:write` | Body `{"verification_token":"…"}`: confirms the pending token Notion posted to the webhook (the admin pasted it in Notion and Notion accepted it). It must equal the pending one (`422` otherwise, and when no token has arrived yet; `409` when the webhook is verified already); from then on it checks every event. |
+| `DELETE` | `/docks/{id}/notion/verification` | `docks:write` | Forgets the verification token, so that a new subscription's token can be taken. Events are refused until it is confirmed. |
+
+```json
+{
+  "workspace": {
+    "workspace_id": "13950b26-c203-4f3b-b97d-93ec06319565",
+    "workspace_name": "Acme",
+    "bot_id": "432889f7-b4d8-815b-93c7-00276ea7120a",
+    "bot_name": "Seaport",
+    "created_at": "2026-12-15T10:00:00Z"
+  },
+  "webhook_url": "https://port.example.com/notion/webhook/<dock-id>",
+  "reachable": true,
+  "verification": {"state": "pending", "token": "secret_…", "received_at": "2026-12-15T10:01:00Z", "offers": 1}
+}
+```
+
+`workspace` is `null` until the dock is linked. `verification.state` is `none`, `pending` (with the `token` Notion sent, shown until it is confirmed and only to callers with `docks:write`; `offers` counts the tokens received since the last reset, more than one per subscription or **Resend token** means someone else posted one) or `verified` (with `verified_at`; the token is never shown again). `reachable` is `false` when `SEAPORT_PUBLIC_URL` is plain `http` or loopback. See [Notion](../guides/notion.md).
 
 ### Webhook docks
 

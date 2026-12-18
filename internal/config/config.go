@@ -168,6 +168,8 @@ type Server struct {
 	// app is installed) and SEAPORT_SLACK_API_URL (default
 	// https://slack.com/api).
 	SlackURL, SlackAPIURL string
+	// Notion docks: SEAPORT_NOTION_API_URL (default https://api.notion.com).
+	NotionAPIURL string
 	// Egress proxy of hosted slots: SEAPORT_EGRESS_ADDR is its listen
 	// address ("": off, slots get no proxy and the runtime network alone
 	// decides what they reach); slots reach it at SEAPORT_EGRESS_URL
@@ -244,6 +246,7 @@ func LoadServer() (Server, error) {
 		EmailRequireAuth:   !isOff(os.Getenv("SEAPORT_EMAIL_REQUIRE_AUTH")),
 		SlackURL:           strings.TrimRight(env("SEAPORT_SLACK_URL", "https://slack.com"), "/"),
 		SlackAPIURL:        strings.TrimRight(env("SEAPORT_SLACK_API_URL", "https://slack.com/api"), "/"),
+		NotionAPIURL:       strings.TrimRight(env("SEAPORT_NOTION_API_URL", "https://api.notion.com"), "/"),
 		EgressAddr:         strings.TrimSpace(os.Getenv("SEAPORT_EGRESS_ADDR")),
 		EgressURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("SEAPORT_EGRESS_URL")), "/"),
 		EgressPrivate:      os.Getenv("SEAPORT_EGRESS_PRIVATE") == "true",
@@ -343,7 +346,8 @@ func (c Server) Validate() error {
 		}
 	}
 	for _, u := range []struct{ key, value string }{{"SEAPORT_GITHUB_URL", c.GitHubURL}, {"SEAPORT_GITHUB_API_URL", c.GitHubAPIURL}, {"SEAPORT_GITHUB_OIDC_URL", c.GitHubOIDCURL},
-		{"SEAPORT_SLACK_URL", c.SlackURL}, {"SEAPORT_SLACK_API_URL", c.SlackAPIURL}} {
+		{"SEAPORT_SLACK_URL", c.SlackURL}, {"SEAPORT_SLACK_API_URL", c.SlackAPIURL},
+		{"SEAPORT_NOTION_API_URL", c.NotionAPIURL}} {
 		if u.value == "" {
 			continue
 		}

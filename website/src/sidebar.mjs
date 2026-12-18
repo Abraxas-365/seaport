@@ -22,6 +22,7 @@ export const sidebar = [
       page('guides/jira'),
       page('guides/email'),
       page('guides/slack'),
+      page('guides/notion'),
       page('guides/api-docks'),
       page('guides/webhooks'),
       page('guides/datadog'),

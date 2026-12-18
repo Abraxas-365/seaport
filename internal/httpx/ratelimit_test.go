@@ -91,3 +91,35 @@ func TestRateLimit(t *testing.T) {
 		t.Errorf("nil RateLimit: %v %v", err, resp)
 	}
 }
+
+func TestRateLimitEvery(t *testing.T) {
+	if NewRateLimitEvery(0, 5) != nil {
+		t.Fatal("interval 0 must disable the limit")
+	}
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	l := NewRateLimitEvery(12*time.Second, 5) // 5 a minute
+	l.now = func() time.Time { return now }
+	for i := range 5 {
+		if w := l.Take("dock"); w != 0 {
+			t.Fatalf("burst call %d waits %v", i, w)
+		}
+	}
+	if w := l.Take("dock"); w != 12*time.Second {
+		t.Fatalf("over the burst: wait %v, want 12s", w)
+	}
+	// A second later nothing is back (a per-second bucket would refill).
+	now = now.Add(time.Second)
+	if w := l.Take("dock"); w != 11*time.Second {
+		t.Fatalf("1 s later: wait %v, want 11s", w)
+	}
+	now = now.Add(11 * time.Second)
+	if w := l.Take("dock"); w != 0 {
+		t.Fatalf("after the interval: wait %v", w)
+	}
+	if w := l.Take("dock"); w == 0 {
+		t.Fatal("the interval gave more than one token")
+	}
+	if w := l.Take("other"); w != 0 {
+		t.Fatalf("other key shares the bucket: %v", w)
+	}
+}

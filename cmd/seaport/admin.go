@@ -99,7 +99,7 @@ func (a *admin) send(ctx context.Context, method, path, contentType string, body
 
 func dockAdd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errx.Validation("usage: seaport dock add whatsapp|api|github|jira|slack|webhook|email|datadog [-name N]")
+		return errx.Validation("usage: seaport dock add whatsapp|api|github|jira|slack|webhook|email|datadog|notion [-name N]")
 	}
 	channel := args[0]
 	fs := flag.NewFlagSet("dock add", flag.ContinueOnError)
@@ -134,6 +134,9 @@ func dockAdd(ctx context.Context, args []string) error {
 		fmt.Fprintf(stdout, "Make its secret and set its template with: seaport dock webhook %s -rotate\n", d.ID)
 	case dock.ChannelDatadog:
 		fmt.Fprintf(stdout, "Make its secret and read the payload for Datadog with: seaport dock datadog %s -rotate\n", d.ID)
+	case dock.ChannelNotion:
+		// The connection's token and the webhook's verification token are entered in the web (or PUT /api/v1/docks/{id}/notion).
+		fmt.Fprintf(stdout, "Connect its Notion connection in the web: %s/docks/%s\n", a.base, d.ID)
 	}
 	return nil
 }
@@ -638,7 +641,7 @@ func pickDock(ctx context.Context, a *admin, id string) (dock.Dock, error) {
 	}
 	switch len(page.Items) {
 	case 0:
-		return d, errx.Validation("no docks yet: seaport dock add slack|github|jira|whatsapp|api")
+		return d, errx.Validation("no docks yet: seaport dock add slack|github|jira|notion|whatsapp|api")
 	case 1:
 		return page.Items[0], nil
 	}

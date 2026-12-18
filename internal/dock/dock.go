@@ -38,11 +38,15 @@ const (
 	// It only triggers; the alert is mirrored to a destination of another
 	// dock (the dock's Mirror) where people and the agent talk.
 	ChannelDatadog Channel = "datadog"
+	// ChannelNotion is a Notion connection (an internal integration):
+	// page comments that mention it or an agent, and follow-ups in the
+	// discussions it answers in, arrive; replies are comments there.
+	ChannelNotion Channel = "notion"
 )
 
 func (c Channel) Valid() bool {
 	switch c {
-	case ChannelWhatsApp, ChannelAPI, ChannelGitHub, ChannelJira, ChannelSlack, ChannelWebhook, ChannelEmail, ChannelDatadog:
+	case ChannelWhatsApp, ChannelAPI, ChannelGitHub, ChannelJira, ChannelSlack, ChannelWebhook, ChannelEmail, ChannelDatadog, ChannelNotion:
 		return true
 	}
 	return false
@@ -55,7 +59,7 @@ func (c Channel) Valid() bool {
 // of the thread. Every channel replies except webhook and datadog.
 func (c Channel) Replies() bool {
 	switch c {
-	case ChannelWhatsApp, ChannelAPI, ChannelGitHub, ChannelJira, ChannelSlack, ChannelEmail:
+	case ChannelWhatsApp, ChannelAPI, ChannelGitHub, ChannelJira, ChannelSlack, ChannelEmail, ChannelNotion:
 		return true
 	}
 	return false
@@ -165,7 +169,7 @@ type Create struct {
 
 func (c Create) Validate() error {
 	if !c.Channel.Valid() {
-		return errx.InvalidField("channel", "channel must be whatsapp, api, github, jira, slack, webhook, email or datadog")
+		return errx.InvalidField("channel", "channel must be whatsapp, api, github, jira, slack, webhook, email, datadog or notion")
 	}
 	return text.Required("name", c.Name, text.MaxName)
 }

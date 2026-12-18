@@ -13,6 +13,7 @@ import (
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockgithub"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockhttp"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockjira"
+	"github.com/Abraxas-365/seaport/internal/dock/adapters/docknotion"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockpg"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockslack"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockwa"
@@ -56,6 +57,9 @@ type Deps struct {
 	Email dockemail.Config
 	// Datadog configures Datadog docks (on with a secret key, like webhook's).
 	Datadog dockdatadog.Config
+	// Notion configures Notion docks (on with a secret key: it seals the
+	// connections' tokens).
+	Notion docknotion.Config
 }
 
 // Receiver takes inbound messages (the ship domain, bound late).
@@ -79,6 +83,8 @@ type Module struct {
 	emHTTP   *dockemail.Handler
 	dd       *dockdatadog.Gateway
 	ddHTTP   *dockdatadog.Handler
+	notion   *docknotion.Gateway
+	ntHTTP   *docknotion.Handler
 	extra    []dock.Gateway
 
 	// waHTTP serves WhatsApp docks' settings, stored data that needs no
@@ -140,6 +146,14 @@ func New(ctx context.Context, d Deps) (*Module, error) {
 		}
 		gateways = append(gateways, dd)
 	}
+	var notion *docknotion.Gateway
+	if d.SecretKey != "" {
+		var err error
+		if notion, err = docknotion.Open(ctx, d.DB, d.SecretKey, d.Notion); err != nil {
+			return nil, err
+		}
+		gateways = append(gateways, notion)
+	}
 	cluster := docksvc.Cluster{Owners: dockpg.NewOwners(d.DB), Relay: dockpg.NewRelay(d.DB), Process: d.Process, TTL: d.DockLease}
 	svc := docksvc.New(dockpg.New(d.DB), d.Events, d.MaxDocks, cluster, gateways...)
 	if wa != nil {
@@ -171,6 +185,11 @@ func New(ctx context.Context, d Deps) (*Module, error) {
 		m.dd = dd
 		m.ddHTTP = dockdatadog.NewHandler(dd, svc, svc)
 	}
+	if notion != nil {
+		notion.Bind(svc, nil, nil)
+		m.notion = notion
+		m.ntHTTP = docknotion.NewHandler(notion, svc)
+	}
 	return m, nil
 }
 
@@ -197,6 +216,9 @@ func (m *Module) BindReceiver(r Receiver) {
 	if m.dd != nil {
 		m.dd.Bind(r)
 	}
+	if m.notion != nil {
+		m.notion.Bind(nil, r, nil)
+	}
 	for _, g := range m.extra {
 		if b, ok := g.(interface{ BindReceiver(Receiver) }); ok {
 			b.BindReceiver(r)
@@ -204,8 +226,9 @@ func (m *Module) BindReceiver(r Receiver) {
 	}
 }
 
-// BindTeams tells GitHub docks which agents work on a dock (a mention of
-// one is for the crew; the agent domain is built later).
+// BindTeams tells GitHub, Jira, Slack and Notion docks which agents work
+// on a dock (a mention of one is for the crew; the agent domain is built
+// later).
 func (m *Module) BindTeams(t dockgithub.Teams) {
 	if m.gh != nil {
 		m.gh.Bind(nil, nil, t)
@@ -215,6 +238,9 @@ func (m *Module) BindTeams(t dockgithub.Teams) {
 	}
 	if m.sl != nil {
 		m.sl.Bind(nil, nil, t)
+	}
+	if m.notion != nil {
+		m.notion.Bind(nil, nil, t)
 	}
 }
 
@@ -239,6 +265,9 @@ func (m *Module) Register(r httpx.Router) {
 	if m.ddHTTP != nil {
 		m.ddHTTP.Register(r)
 	}
+	if m.ntHTTP != nil {
+		m.ntHTTP.Register(r)
+	}
 }
 
 // RegisterPublic mounts the routes GitHub calls without a Seaport
@@ -258,6 +287,9 @@ func (m *Module) RegisterPublic(r httpx.Router) {
 	}
 	if m.ddHTTP != nil {
 		m.ddHTTP.RegisterPublic(r)
+	}
+	if m.ntHTTP != nil {
+		m.ntHTTP.RegisterPublic(r)
 	}
 }
 

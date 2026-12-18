@@ -26,6 +26,7 @@ import (
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockemail"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockgithub"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockjira"
+	"github.com/Abraxas-365/seaport/internal/dock/adapters/docknotion"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockslack"
 	"github.com/Abraxas-365/seaport/internal/dock/adapters/dockwebhook"
 	"github.com/Abraxas-365/seaport/internal/dock/dockmodule"
@@ -255,6 +256,7 @@ func Build(ctx context.Context, cfg config.Server, opts Options) (*App, error) {
 		Slack:   dockslack.Config{PublicURL: cfg.PublicURL, WebURL: cfg.SlackURL, APIURL: cfg.SlackAPIURL},
 		Webhook: dockwebhook.Config{PublicURL: cfg.PublicURL},
 		Datadog: dockdatadog.Config{PublicURL: cfg.PublicURL},
+		Notion:  docknotion.Config{PublicURL: cfg.PublicURL, APIURL: cfg.NotionAPIURL},
 		Email:   dockemail.Config{Private: cfg.EmailPrivate, Hosts: cfg.EmailHosts, AllowUnverified: !cfg.EmailRequireAuth, TLS: opts.Email.TLS, Poll: opts.Email.Poll, Recheck: opts.Email.Recheck}})
 	if err != nil {
 		bus.Close()

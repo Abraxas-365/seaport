@@ -47,6 +47,7 @@ import {
   useGitHub,
   useEmail,
   useJira,
+  useNotion,
   useSlack,
   useWebhook,
   useWhatsAppSettings,
@@ -92,6 +93,7 @@ import {
   ErrorState,
   GitHubMark,
   JiraMark,
+  NotionMark,
   SlackMark,
   Mono,
   PairingPanel,
@@ -201,6 +203,27 @@ function DockDetail({ dock }: { dock: Dock }) {
                         <p>
                           No se revoca nada en Jira: revoca el token en la cuenta de servicio y borra el webhook o la
                           regla de Automation. Las conversaciones se conservan.
+                        </p>
+                      </>
+                    }
+                    actionLabel="Desconectar"
+                    onConfirm={() => actions.unlink.mutateAsync(dock.id)}
+                  />
+                )}
+                {dock.channel === "notion" && (
+                  <ConfirmAction
+                    trigger={
+                      <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                        <Link2Off /> Desconectar Notion
+                      </DropdownMenuItem>
+                    }
+                    title="¿Desconectar Notion?"
+                    description={
+                      <>
+                        <p>Seaport olvida el token de la conexión y el de verificación del webhook; dejan de llegar comentarios.</p>
+                        <p>
+                          No se borra nada en Notion: borra la suscripción del webhook y, si ya no la usas, la conexión. Las
+                          conversaciones se conservan.
                         </p>
                       </>
                     }
@@ -364,6 +387,7 @@ function DockDetail({ dock }: { dock: Dock }) {
         {dock.channel === "github" && <GitHubDockCard dock={dock} write={write} />}
 
         {dock.channel === "jira" && <JiraDockCard dock={dock} write={write} />}
+        {dock.channel === "notion" && <NotionDockCard dock={dock} write={write} />}
         {dock.channel === "slack" && <SlackDockCard dock={dock} write={write} />}
         {dock.channel === "webhook" && <WebhookDockCard dock={dock} write={write} />}
         {dock.channel === "datadog" && <DatadogDockCard dock={dock} write={write} />}
@@ -714,6 +738,7 @@ const targetHint: Record<Dock["channel"], string> = {
   webhook: "Los muelles webhook no tienen destinos: solo disparan",
   email: "Los muelles de correo aún no tienen destinos",
   datadog: "Los muelles de Datadog no tienen destinos: solo disparan",
+  notion: "Los muelles de Notion aún no tienen destinos",
 }
 
 function DestinationForm({
@@ -1069,7 +1094,9 @@ function DockConversations({ dock }: { dock: Dock }) {
                         ? "Envía un correo al buzón conectado: solo se leen los mensajes que llegan después de conectarlo."
                         : dock.channel === "datadog"
                           ? "Menciona el webhook en un monitor de Datadog (@webhook-…) o envía una alerta de prueba a la URL del webhook."
-                          : "Envía un mensaje de prueba con el formulario de arriba."
+                          : dock.channel === "notion"
+                            ? "Comparte una página con la conexión y menciónala (o escribe @agente) en un comentario."
+                            : "Envía un mensaje de prueba con el formulario de arriba."
             }
           />
         ) : (
@@ -1954,6 +1981,197 @@ function JiraDockCard({ dock, write }: { dock: Dock; write: boolean }) {
           </div>
         )}
         {!linked && !write && <p className="text-sm text-muted-foreground">Este muelle aún no está conectado a Jira.</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function NotionDockCard({ dock, write }: { dock: Dock; write: boolean }) {
+  const info = useNotion(dock.id)
+  const qc = useQueryClient()
+  const [token, setToken] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const [relinking, setRelinking] = React.useState(false)
+
+  if (info.isError) return <ErrorState error={info.error} onRetry={() => info.refetch()} />
+  if (!info.data) return <Skeleton className="h-48 rounded-xl" />
+  const notion = info.data
+  const linked = notion.workspace
+  const form = !linked || relinking
+  const verification = notion.verification
+
+  const accept = (next: typeof notion) => {
+    qc.setQueryData(keys.notion(dock.id), next)
+    void qc.invalidateQueries({ queryKey: keys.docks, exact: true })
+    void qc.invalidateQueries({ queryKey: keys.dock(dock.id) })
+  }
+  const run = async (what: string, call: () => Promise<typeof notion>) => {
+    try {
+      accept(await call())
+      return true
+    } catch (err) {
+      toast.error(what, { description: (err as Error).message })
+      return false
+    }
+  }
+
+  const unreachable = !notion.reachable && (
+    <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+      Notion no puede llegar a esta dirección (<Mono>{notion.webhook_url}</Mono>): necesita HTTPS público. Configura{" "}
+      <code>SEAPORT_PUBLIC_URL</code> o usa un túnel.
+    </p>
+  )
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <NotionMark className="size-4" /> {linked ? linked.workspace_name || "Notion" : "Conectar con Notion"}
+        </CardTitle>
+        <CardDescription>
+          {linked
+            ? `Menciona a @${linked.bot_name || "la conexión"} o escribe @agente en un comentario de una página compartida con la conexión; la respuesta llega en el mismo hilo.`
+            : "Crea una conexión interna en el portal de desarrolladores de Notion (autenticación por token de API) con permisos para leer contenido, leer comentarios e insertar comentarios, y pega aquí su token. Seaport lo comprueba antes de guardarlo."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {unreachable}
+        {linked && (
+          <DataList>
+            <DataItem label="Espacio de trabajo">{linked.workspace_name || <Mono>{linked.workspace_id}</Mono>}</DataItem>
+            <DataItem label="Conexión">{linked.bot_name || <Mono>{linked.bot_id}</Mono>}</DataItem>
+            <DataItem label="Estado">
+              <StatusBadge tone={dockTone[dock.status]}>{dockLabel[dock.status]}</StatusBadge>
+            </DataItem>
+            <DataItem label="Webhook">
+              {verification.state === "verified" ? (
+                <StatusBadge tone="success">Verificado</StatusBadge>
+              ) : verification.state === "pending" ? (
+                <StatusBadge tone="warning">Por confirmar</StatusBadge>
+              ) : (
+                <StatusBadge tone="neutral">Sin suscripción</StatusBadge>
+              )}
+            </DataItem>
+          </DataList>
+        )}
+        {write && form && (
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setBusy(true)
+              const ok = await run("No se pudo conectar", () => api.linkNotion(dock.id, token.trim()))
+              setBusy(false)
+              if (ok) {
+                setToken("")
+                setRelinking(false)
+                toast.success("Notion conectado", { description: "Crea ahora la suscripción del webhook con la dirección de abajo." })
+              }
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor="notion-token">Token de la conexión</FieldLabel>
+              <Input
+                id="notion-token"
+                type="password"
+                autoComplete="off"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="ntn_…"
+                className="font-mono text-sm"
+                required
+              />
+            </Field>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={busy || !token.trim()}>
+                {busy ? <Spinner /> : <NotionMark className="size-4" />} {linked ? "Guardar token" : "Conectar"}
+              </Button>
+              {relinking && (
+                <Button type="button" variant="ghost" onClick={() => setRelinking(false)}>
+                  Cancelar
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
+        {linked && (
+          <div className="space-y-3">
+            <CopyField label="URL del webhook" value={notion.webhook_url} />
+            {verification.state === "none" && (
+              <p className="text-xs text-muted-foreground">
+                En la conexión, pestaña Webhooks, crea una suscripción con esta URL y el evento <code>comment.created</code>.
+                Notion enviará un token de verificación que aparecerá aquí.
+              </p>
+            )}
+            {verification.state === "pending" && !verification.token && (
+              <p className="text-xs text-muted-foreground">
+                Notion envió un token de verificación: un administrador con permiso de escritura debe confirmarlo.
+              </p>
+            )}
+            {verification.state === "pending" && verification.token && (
+              <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/5 p-3">
+                <CopyField label="Token de verificación recibido" value={verification.token} />
+                <p className="text-xs text-muted-foreground">
+                  Pégalo en Notion (Verificar suscripción). Confírmalo aquí solo después de que Notion lo acepte: hasta
+                  entonces no se acepta ningún evento. Si Notion lo rechaza, no lo confirmes: alguien más pudo enviarlo a
+                  esta URL.
+                  {verification.received_at && <> Recibido {formatFull(verification.received_at)}.</>}
+                </p>
+                {verification.offers > 1 && (
+                  <p className="text-xs text-warning">
+                    Llegaron {verification.offers} tokens a esta URL. Notion envía uno por suscripción y otro cada vez que
+                    pulsas «Reenviar token»: si son más de los que esperabas, alguien más está enviando tokens. Olvida el
+                    token y vuelve a pedirlo en Notion.
+                  </p>
+                )}
+                {write && (
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      if (await run("No se pudo confirmar", () => api.confirmNotionVerification(dock.id, verification.token!)))
+                        toast.success("Webhook verificado")
+                    }}
+                  >
+                    <ShieldCheck /> Notion lo aceptó: confirmar
+                  </Button>
+                )}
+              </div>
+            )}
+            {verification.state === "verified" && verification.verified_at && (
+              <p className="text-xs text-muted-foreground">Webhook verificado {formatFull(verification.verified_at)}.</p>
+            )}
+            {write && (
+              <div className="flex flex-wrap gap-2">
+                {!relinking && (
+                  <Button size="sm" variant="outline" onClick={() => setRelinking(true)}>
+                    <RefreshCw /> Cambiar token
+                  </Button>
+                )}
+                {verification.state !== "none" && (
+                  <ConfirmAction
+                    trigger={
+                      <Button size="sm" variant="outline">
+                        <RefreshCw /> Nueva suscripción
+                      </Button>
+                    }
+                    title="¿Olvidar el token de verificación?"
+                    description={
+                      <p>
+                        Dejan de aceptarse eventos hasta que una suscripción nueva envíe su token y lo confirmes. Úsalo si
+                        recreaste la suscripción en Notion.
+                      </p>
+                    }
+                    actionLabel="Olvidar"
+                    onConfirm={async () => {
+                      await run("No se pudo olvidar el token", () => api.forgetNotionVerification(dock.id))
+                    }}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {!linked && !write && <p className="text-sm text-muted-foreground">Este muelle aún no está conectado a Notion.</p>}
       </CardContent>
     </Card>
   )

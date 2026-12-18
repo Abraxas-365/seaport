@@ -102,6 +102,14 @@ WhatsApp docks have no variables of their own. They use `DATABASE_URL` (the seal
 | :--- | :--- | :--- |
 | `SEAPORT_JIRA_HOSTS` | `*.atlassian.net` | Comma-separated allow-list of the Jira sites a dock may name. An entry is an exact host (`jira.example.com`) or `*.domain` for every subdomain; both match only the https default port (none written, or `443`). A site on another port needs its own exact `host:port` entry. Seaport sends the account's credentials only to these hosts, checking the list again before each request, so a host removed later gets none (the request fails with `403`); a dock naming another one is refused (`400`). |
 
+## Notion
+
+[Notion docks](../guides/notion.md) need the [secret key](#secret-key) (it seals each dock's connection token and webhook verification token) and a public `https` `SEAPORT_PUBLIC_URL`, which Notion calls back. Without a secret key the `notion` channel is off.
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `SEAPORT_NOTION_API_URL` | `https://api.notion.com` | Notion's API (tests point it at a fake). Seaport sends `Notion-Version: 2026-12-01`. |
+
 ## Email
 
 [Email docks](../guides/email.md) need the [secret key](#secret-key) (it seals each mailbox password); without one the `email` channel is off. They connect out, so no public URL is needed.

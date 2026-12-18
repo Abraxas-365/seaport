@@ -39,6 +39,8 @@ Admin (env: SEAPORT_URL, SEAPORT_ADMIN_TOKEN = the admin token, or an IAMKit API
   seaport dock add github [-name N]     a GitHub App (created and installed from the web)
   seaport dock add jira [-name N]       a Jira Cloud service account (site and API token entered in the web)
   seaport dock add slack [-name N]      a Slack App (created or pasted in the web)
+  seaport dock add notion [-name N]     a Notion connection: page comments that mention it or an agent wake the crew
+                                        (token and webhook verification entered in the web)
   seaport dock add webhook [-name N]    an endpoint any system can POST JSON to (a trigger: nothing is posted back)
   seaport dock webhook <dock-id> [-template F.json [-sample B.json]] [-rotate]
                                         show its URL and template; set the template (a preview of the sample is
