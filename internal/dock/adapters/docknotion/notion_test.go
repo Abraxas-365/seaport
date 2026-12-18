@@ -207,12 +207,61 @@ func TestBuild(t *testing.T) {
 	if at, ok := build(n, c, d, w, team, false); !ok || !at.in.Own || at.in.SenderID != bot {
 		t.Fatalf("own: %+v %v", at.in, ok)
 	}
+	// Own by the comment's created_by alone (the event named no author):
+	// the connection's reply that names an agent wakes nobody.
+	n.own = false
+	c = comm(txt("@pm done"))
+	c.CreatedBy.ID = strings.ToUpper(strings.ReplaceAll(bot, "-", ""))
+	if at, ok := build(n, c, d, w, team, false); !ok || !at.in.Own || at.in.SenderID != bot {
+		t.Fatalf("own by created_by: %+v %v", at.in, ok)
+	}
+	// Another bot's comment the event didn't flag: dropped.
+	c = comm(txt("@pm hi"))
+	c.CreatedBy.ID, c.CreatedBy.Type = otherWS, "bot"
+	if _, ok := build(n, c, d, w, team, false); ok {
+		t.Fatal("another bot's comment reached the crew")
+	}
+	// A person named like an agent, picked from the @ menu, calls nobody.
+	if _, ok := build(n, comm(userMention(person, "@pm"), txt(" is on holiday")), d, w, team, false); ok {
+		t.Fatal("a user mention called the agent")
+	}
+	// Ids are stored in one spelling whatever Notion's (dashes, case).
+	c = comm(txt("@pm hi"))
+	c.Parent.PageID = strings.ToUpper(strings.ReplaceAll(page, "-", ""))
+	c.DiscussionID = strings.ReplaceAll(disc, "-", "")
+	if at, _ := build(n, c, d, w, team, false); at.in.ChatID != page+"/"+disc || at.discussion != disc || at.page != page {
+		t.Fatalf("undashed ids: %q %q %q", at.in.ChatID, at.page, at.discussion)
+	}
+	// No created_by: the event's author is the sender; none at all is dropped.
+	c = comm(txt("@pm hi"))
+	c.CreatedBy.ID = ""
+	if _, ok := build(n, c, d, w, team, false); ok {
+		t.Fatal("a comment with no sender reached the crew")
+	}
+	n.authors = []string{person}
+	if at, ok := build(n, c, d, w, team, false); !ok || at.in.SenderID != person || at.in.SenderName != "Ana Pérez" {
+		t.Fatalf("sender from the event: %+v %v", at.in, ok)
+	}
+	n.authors = nil
 	// A comment on a block names its page from the event.
 	n.own = false
 	c = comm(txt("@pm hi"))
 	c.Parent.Type, c.Parent.PageID = "block_id", ""
 	if at, _ := build(n, c, d, w, team, false); at.in.ChatID != page+"/"+disc {
 		t.Fatalf("block comment chat: %q", at.in.ChatID)
+	}
+}
+
+func TestCanonical(t *testing.T) {
+	up := strings.ToUpper(strings.ReplaceAll(page, "-", ""))
+	if canonical(up) != page || canonical(page) != page || canonical("x/y") != "x/y" {
+		t.Fatalf("canonical: %q %q", canonical(up), canonical("x/y"))
+	}
+	if !sameID(up, page) || sameID("", "") || sameID(page, "") || sameID("x", "x") {
+		t.Fatal("sameID")
+	}
+	if chatOf(up, strings.ReplaceAll(disc, "-", "")) != page+"/"+disc {
+		t.Fatal("chatOf")
 	}
 }
 
@@ -361,7 +410,7 @@ func check(t *testing.T, c []richText) {
 }
 
 // fakeNotion answers the four endpoints the client calls.
-func fakeNotion(t *testing.T, limited, overloaded *atomic.Int32) *httptest.Server {
+func fakeNotion(t *testing.T, limited, overloaded, busy *atomic.Int32) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Notion-Version") != APIVersion {
 			t.Errorf("Notion-Version %q", r.Header.Get("Notion-Version"))
@@ -375,6 +424,12 @@ func fakeNotion(t *testing.T, limited, overloaded *atomic.Int32) *httptest.Serve
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"object":"error","code":"service_unavailable","message":"busy"}`))
+			return
+		}
+		if busy != nil && busy.Add(-1) >= 0 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(529)
+			_, _ = w.Write([]byte(`{"object":"error","code":"service_overload","message":"overloaded"}`))
 			return
 		}
 		if limited != nil && limited.Add(-1) >= 0 {
@@ -398,7 +453,7 @@ func fakeNotion(t *testing.T, limited, overloaded *atomic.Int32) *httptest.Serve
 				t.Errorf("comment body %v", body)
 			}
 			_, _ = w.Write([]byte(`{"object":"comment","id":"` + cmt + `"}`))
-		case r.URL.Path == "/v1/pages/"+page:
+		case r.URL.Path == "/v1/pages/"+page && r.URL.Query().Get("filter_properties") == "title":
 			_, _ = w.Write([]byte(`{"object":"page","properties":{"Status":{"type":"select"},"Name":{"type":"title","title":[{"plain_text":"Q3 "},{"plain_text":"plan"}]}}}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -410,8 +465,8 @@ func fakeNotion(t *testing.T, limited, overloaded *atomic.Int32) *httptest.Serve
 
 func TestClient(t *testing.T) {
 	ctx := context.Background()
-	var limited, overloaded atomic.Int32
-	srv := fakeNotion(t, &limited, &overloaded)
+	var limited, overloaded, busy atomic.Int32
+	srv := fakeNotion(t, &limited, &overloaded, &busy)
 	c := newClient(srv.URL)
 	var slept []time.Duration
 	c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
@@ -454,6 +509,12 @@ func TestClient(t *testing.T) {
 	overloaded.Store(1)
 	if title, err := c.pageTitle(ctx, "ntn_good", page); err != nil || title != "Q3 plan" || len(slept) != 1 {
 		t.Fatalf("GET after a 503: %q %v (slept %v)", title, err, slept)
+	}
+	// A 529 (service_overload) never took the request: a POST is retried.
+	busy.Store(1)
+	slept = nil
+	if id, err := c.reply(ctx, "ntn_good", disc, toComments("hi", MaxComment)[0]); err != nil || id != cmt || len(slept) != 1 {
+		t.Fatalf("POST after a 529: %q %v (slept %v)", id, err, slept)
 	}
 	// Past the retries: the 429 is the error.
 	limited.Store(5)

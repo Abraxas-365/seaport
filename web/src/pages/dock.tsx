@@ -2031,7 +2031,7 @@ function NotionDockCard({ dock, write }: { dock: Dock; write: boolean }) {
         <CardDescription>
           {linked
             ? `Menciona a @${linked.bot_name || "la conexión"} o escribe @agente en un comentario de una página compartida con la conexión; la respuesta llega en el mismo hilo.`
-            : "Crea una conexión interna en Notion (Configuración → Conexiones) con permisos para leer contenido, leer comentarios e insertar comentarios, y pega aquí su token. Seaport lo comprueba antes de guardarlo."}
+            : "Crea una conexión interna en el portal de desarrolladores de Notion (autenticación por token de API) con permisos para leer contenido, leer comentarios e insertar comentarios, y pega aquí su token. Seaport lo comprueba antes de guardarlo."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

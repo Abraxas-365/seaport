@@ -36,7 +36,9 @@ CREATE TABLE notion_workspaces (
     verified_at        timestamptz,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (organization_id, dock_id) REFERENCES docks (organization_id, id) ON DELETE CASCADE
+    FOREIGN KEY (organization_id, dock_id) REFERENCES docks (organization_id, id) ON DELETE CASCADE,
+    -- A verified webhook signs with its token: never verified without one.
+    CONSTRAINT notion_workspaces_verified_has_token CHECK (verified_at IS NULL OR verification_token IS NOT NULL)
 );
 
 CREATE TABLE notion_discussions (

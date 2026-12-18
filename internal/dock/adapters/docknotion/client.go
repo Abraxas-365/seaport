@@ -24,9 +24,10 @@ const APIVersion = "2026-12-01"
 const DefaultAPIURL = "https://api.notion.com"
 
 // Retries of a rate-limited or overloaded call (429, 503, 529), each after
-// Retry-After (at most maxWait). A POST is retried only after a 429: an
-// overloaded Notion may have made the comment before failing, and a retry
-// would post it twice.
+// Retry-After (at most maxWait). Notion's guidance: 429 and 529
+// ("service_overload", the request was not taken) are retried for any
+// method; a 503 only for an idempotent one, since Notion may have made the
+// comment before failing and a retry would post it twice.
 const (
 	retries = 2
 	maxWait = 20 * time.Second
@@ -105,7 +106,7 @@ func (c *client) do(ctx context.Context, token, method, path string, body, out a
 	}
 	for attempt := 0; ; attempt++ {
 		wait, status, err := c.once(ctx, token, method, path, raw, out)
-		if wait == 0 || attempt == retries || (method == http.MethodPost && status != http.StatusTooManyRequests) {
+		if wait == 0 || attempt == retries || (method == http.MethodPost && status == http.StatusServiceUnavailable) {
 			return err
 		}
 		if serr := c.sleep(ctx, wait); serr != nil {
@@ -232,7 +233,8 @@ type comment struct {
 	DiscussionID string `json:"discussion_id"`
 	CreatedTime  string `json:"created_time"`
 	CreatedBy    struct {
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Type string `json:"type"`
 	} `json:"created_by"`
 	RichText    []richText `json:"rich_text"`
 	DisplayName struct {
@@ -261,11 +263,12 @@ func (c *client) reply(ctx context.Context, token, discussion string, rt []richT
 	if err == nil && out.ID == "" {
 		return "", errx.External("notion did not answer the comment it made")
 	}
-	return out.ID, err
+	return canonical(out.ID), err
 }
 
-// pageTitle reads a page's title (GET /v1/pages/{id}, its title property
-// only; "Read content"). "" when the page has none.
+// pageTitle reads a page's title (GET /v1/pages/{id}?filter_properties=
+// title: a page's relations and rollups can be big; "Read content"). ""
+// when the page has none.
 func (c *client) pageTitle(ctx context.Context, token, page string) (string, error) {
 	var out struct {
 		Properties map[string]struct {
@@ -273,7 +276,7 @@ func (c *client) pageTitle(ctx context.Context, token, page string) (string, err
 			Title []richText `json:"title"`
 		} `json:"properties"`
 	}
-	if err := c.do(ctx, token, http.MethodGet, "/v1/pages/"+url.PathEscape(page), nil, &out); err != nil {
+	if err := c.do(ctx, token, http.MethodGet, "/v1/pages/"+url.PathEscape(page)+"?filter_properties=title", nil, &out); err != nil {
 		return "", err
 	}
 	for _, p := range out.Properties {

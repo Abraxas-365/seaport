@@ -56,9 +56,10 @@ type Handler struct {
 }
 
 func NewHandler(g *Gateway, docks dock.Queries) *Handler {
-	// One a second, a burst of VerificationsPerMinute: Take refills at the
-	// rate, so the burst is what a stranger gets before waiting.
-	return &Handler{g: g, docks: docks, wait: sleepCtx, offers: httpx.NewRateLimit(1, VerificationsPerMinute)}
+	// One token every minute/VerificationsPerMinute, a burst of
+	// VerificationsPerMinute: what a stranger gets before waiting.
+	return &Handler{g: g, docks: docks, wait: sleepCtx,
+		offers: httpx.NewRateLimitEvery(time.Minute/VerificationsPerMinute, VerificationsPerMinute)}
 }
 
 // Register mounts the admin routes (behind admin auth).
@@ -212,7 +213,7 @@ func (h *Handler) link(c fiber.Ctx) error {
 	me, err := h.g.client.me(c.Context(), req.Token)
 	if err != nil {
 		if refusedCredentials(err) {
-			return errx.Business("Notion refused this token: copy the connection's token again (Connections → your connection → Configuration)")
+			return errx.Business("Notion refused this token: copy the connection's API token again (Developer portal → your connection → Configuration)")
 		}
 		slog.Warn("check notion connection", "dock", d.ID, "err", err)
 		return wrapped(err, "check the notion connection")

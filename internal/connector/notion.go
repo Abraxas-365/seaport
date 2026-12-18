@@ -16,6 +16,6 @@ func notionHint(chat, title string) string {
 	}
 	return "Notion: a comment thread on " + where + ", discussion " + discussion +
 		". Your reply is posted there as a comment. Comments show inline formatting only " +
-		"(**bold**, *italic*, `code`, [text](url)); headings, lists and code blocks become plain lines, so keep it short. " +
+		"(**bold**, *italic*, `code`, [text](url)): headings become bold lines, lists bullet or numbered lines, code blocks code, tables plain lines; there is no block structure, so keep it short. " +
 		"Link with full URLs. Notion docks don't send files yet: put long output in a link instead.\n"
 }

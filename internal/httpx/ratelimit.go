@@ -41,6 +41,16 @@ func NewRateLimit(perSecond, burst int) *RateLimit {
 		buckets: map[string]*bucket{}}
 }
 
+// NewRateLimitEvery is a slow bucket: one token every interval (a rate
+// below one a second), bursts of burst (at least 1). nil when interval ≤ 0.
+func NewRateLimitEvery(interval time.Duration, burst int) *RateLimit {
+	if interval <= 0 {
+		return nil
+	}
+	return &RateLimit{perSecond: rate.Every(interval), burst: max(burst, 1), now: time.Now,
+		buckets: map[string]*bucket{}}
+}
+
 // Middleware refuses a caller over its rate with 429 + Retry-After. A nil
 // RateLimit passes everything through.
 func (l *RateLimit) Middleware() fiber.Handler {

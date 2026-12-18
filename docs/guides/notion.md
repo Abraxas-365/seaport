@@ -9,10 +9,10 @@ Each comment thread (a Notion *discussion*) is one conversation, named after its
 
 ## Create the connection
 
-1. In Notion open **Settings → Connections → Develop or manage integrations** and create an **internal** integration in your workspace, for example `Seaport`. People will mention it by this name.
-2. Under **Capabilities**, turn on **Read content**, **Read comments** and **Insert comments**. User information is not needed: Seaport shows the name Notion gives each comment.
-3. Copy the **Internal integration secret** (`ntn_…`).
-4. Share the pages (or a parent page, whose children inherit it) with the connection: open the page, then **••• → Connections → Seaport**. Seaport sees nothing on pages that aren't shared.
+1. Open Notion's [Developer portal](https://app.notion.com/developers/connections) (you must be a workspace owner) and click **New connection**: name it, for example `Seaport`, and choose **API token** as the authentication method. This is an *internal connection*: a bot user of your workspace that people will mention by this name.
+2. In the connection's **Configuration** tab, under **Capabilities**, turn on **Read content**, **Read comments** and **Insert comments**. User information is not needed: Seaport shows the name Notion gives each comment.
+3. Copy the **API token** (`ntn_…`) from the same tab.
+4. Share the pages (or a parent page, whose children inherit it) with the connection: in the **Content access** tab, or on the page itself, **••• → Connections → Add connection → Seaport**. Seaport sees nothing on pages that aren't shared.
 
 ## Create the dock
 
@@ -38,8 +38,8 @@ If you recreate the subscription in Notion, first click **Nueva suscripción** (
 
 The webhook only says that a comment was created. Seaport then reads the comment with `GET /v1/comments/{id}` and stores it before answering Notion, so a failure makes Notion deliver it again (a repeated delivery is the same message). It forwards the comment when one of these holds:
 
-1. **It mentions the connection**: someone picked `@Seaport` in Notion's mention menu. The mention is removed from the text; a bare mention arrives as `(mentioned you)`.
-2. **It names an agent of the dock's team as text**: `@qa can you check this?`. You type it as plain text, because Notion's menu only lists people and connections.
+1. **It mentions the connection**: someone picked `@Seaport` in Notion's `@` menu (Notion's API represents a connection's bot as a user mention; whether the menu offers it depends on Notion's UI). The mention is removed from the text; a bare mention arrives as `(mentioned you)`.
+2. **It names an agent of the dock's team as text**: `@qa can you check this?`. Type it as plain text: this always works, whatever the `@` menu offers.
 3. **It follows up a thread Seaport answers in**: once a comment in a thread reaches the crew, later comments in that thread arrive with no mention. Held messages (customs) don't count.
 
 Everything else is ignored, so agents don't read a workspace's whole traffic. Other connections' comments are ignored too, which stops loops.
@@ -53,7 +53,7 @@ Everything else is ignored, so agents don't read a workspace's whole traffic. Ot
 
 - Notion docks don't send files yet: a reply with files is refused (`422`). Link to files with full URLs instead.
 - Replies are comments only: page edits, database rows and new threads aren't part of the dock. An agent can still edit pages through its own Notion MCP server.
-- Notion allows 2000 characters per rich-text item and 100 items per comment, counted as UTF-16 units (an emoji is two). Seaport splits replies at 12 000 characters per comment.
+- Notion allows 2000 characters per rich-text item and 100 items per comment, counted as UTF-16 units (an emoji is two). Seaport splits replies at 12 000 characters per comment; when a later part fails, the earlier ones stay posted and the error says how many went out.
 
 ## Troubleshooting
 

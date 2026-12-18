@@ -11,6 +11,7 @@ package docknotion
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"sync"
 
 	"github.com/Abraxas-365/seaport/internal/agent"
@@ -169,10 +170,15 @@ func (g *Gateway) Send(ctx context.Context, msg dock.Outgoing) error {
 	if err != nil {
 		return err
 	}
-	for _, rt := range comments {
+	for i, rt := range comments {
 		id, err := g.client.reply(ctx, w.token, discussion, rt)
 		if err != nil {
-			return g.failed(ctx, w, err, "post the notion comment")
+			what := "post the notion comment"
+			if i > 0 {
+				// The first comments are out: a retry would post them again.
+				what = "post notion comment " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(comments)) + " (the first " + strconv.Itoa(i) + " went out)"
+			}
+			return g.failed(ctx, w, err, what)
 		}
 		if err := g.store.RememberComment(ctx, w.Dock, id, msg.MessageID); err != nil {
 			// The comment is out: its webhook is then recorded as the

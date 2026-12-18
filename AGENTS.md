@@ -148,7 +148,7 @@ internal/
                       dockgithub (GitHub App: stdlib REST, no SDK),
                       dockjira (Jira Cloud: stdlib REST + goldmark),
                       dockslack (Slack app: stdlib REST, no SDK),
-                      docknotion (Notion connection: stdlib REST, no SDK),
+                      docknotion (Notion connection: stdlib REST + goldmark),
                       dockwebhook (generic JSON webhook: stdlib, text/template),
                       dockdatadog (Datadog webhooks integration: stdlib),
                       dockemail (IMAP via go-imap + MIME via go-message, SMTP stdlib)}
@@ -234,7 +234,7 @@ web/                  React SPA, embedded (web.Dist) and served by httpx.SPA at 
   and golang-jwt → `authiam`, `golang.org/x/time` → `httpx` (rate limit),
   pgx itself → `bootstrap`, `pgerr`, `pglisten` (LISTEN connections),
   the Docker SDK (`moby/moby`, `containerd/errdefs`) → `hostingdocker`,
-  `gocloud.dev` → `blob/adapters/gocloudblob`, goldmark → `dockjira`, `emersion/go-imap` and `go-message` → `dockemail`,
+  `gocloud.dev` → `blob/adapters/gocloudblob`, goldmark → `dockjira` and `docknotion` (Markdown replies), `emersion/go-imap` and `go-message` → `dockemail`,
   Fiber and fasthttp → `httpx` and `bootstrap` (the server's shell; each
   migrated domain's `…http` adapter is added when it moves)
   (`vendorSDKs` in `TestLayerDependencies`).
@@ -1432,25 +1432,35 @@ net/http mux; only `/healthz` answers 405.
   sha256=<hmac(body, confirmed token)>` (constant time). The webhook only
   says "comment.created": a cheap `screen` (type, workspace, ids, other
   bots dropped: no loops; the dock's bot → `Own`), then the comment is read
-  (`GET /v1/comments/{id}`; 403/404 = not shared/no capability → ignored),
+  (`GET /v1/comments/{id}`; 403/404 = not shared/no capability → ignored;
+  its `created_by` settles `Own`/other-bot again, whatever the event's
+  `authors` said, so the dock's own reply never wakes an agent),
   then `forward` (page title bounded by `titleWithin` 5 s, `Receive`), all
   before the answer like Jira's: `200 received` / `recorded` (own) with the
   ship id, so a failure lets Notion deliver it again and a redelivery is
   the same ship (`ExternalID`). Wakes on: a real mention of the dock's bot (dropped
   from the text, `(mentioned you)` when bare), `@<agent>` of the team typed
-  as text (`agent.Mentioned`; `docknotion.Teams` bound late), or any comment
+  as text (`agent.Mentioned` over the non-mention items only, so a person
+  named like an agent picked from the menu calls nobody;
+  `docknotion.Teams` bound late), or any comment
   in a discussion remembered in `notion_discussions` (recorded once a
-  non-held, non-own message is received). Chat = `<page>/<discussion>`
+  non-held, non-own message is received). Ids are `canonical` (lowercase,
+  dashed) in chat ids, external ids and store keys, since events and API
+  answers may spell one id both ways. Chat = `<page>/<discussion>`
   (group, addressed, handles chat + page), ship ids `comment-<id>`, sender
-  handle the user id; text is control-stripped. `Send` splits Markdown into
+  handle the comment's `created_by` (else the event's author; none → dropped,
+  never a shared "unknown" handle); text is control-stripped. `Send` splits Markdown into
   comments (`MaxComment` 12000 chars; ≤100 rich-text items of ≤2000 chars,
   counted in UTF-16 units like Notion, cut between runes;
   `richtext.go`: bold/italic/strike/code/https links; headings bold, lists
   `•`, tables as `a | b`) posted with `discussion_id`, each remembered in
   `notion_comments` (7 days) so its webhook maps back to the stored message
-  (`ownGrace` 3 s wait for a send still in flight). The client retries
-  429/503/529 after `Retry-After`, but a POST only after a 429 (an
-  overloaded Notion may have posted it already). Files are a `Business`
+  (`ownGrace` 3 s wait for a send still in flight; a later chunk failing
+  leaves the earlier ones posted and says so). The client retries
+  429/503/529 after `Retry-After`, but a POST not after a 503 (an
+  overloaded Notion may have posted it already; a 529 never took it).
+  Verification offers are limited with `httpx.NewRateLimitEvery` (one
+  every 12 s, burst `VerificationsPerMinute`). Files are a `Business`
   refusal; no `Open` (no destinations). A 401 makes the dock `logged_out`;
   unlink deletes the row (nothing changes in Notion).
   `SEAPORT_NOTION_API_URL` points tests at a fake (`notion_e2e_test.go`).

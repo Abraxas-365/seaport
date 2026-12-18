@@ -76,15 +76,27 @@ var notionID = regexp.MustCompile(`^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{
 
 func validID(s string) bool { return notionID.MatchString(s) }
 
-// sameID compares Notion ids whatever their dashes and case.
+// canonical is a valid Notion id in one spelling (lowercase, dashed):
+// events and API answers may spell the same id with or without dashes, and
+// chat ids, external ids and store keys are compared as strings. Other
+// strings come back unchanged.
+func canonical(s string) string {
+	if !validID(s) {
+		return s
+	}
+	h := strings.ToLower(strings.ReplaceAll(s, "-", ""))
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// sameID compares valid Notion ids whatever their dashes and case; false
+// when either isn't an id.
 func sameID(a, b string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, "-", "")) }
-	return a != "" && norm(a) == norm(b)
+	return validID(a) && validID(b) && canonical(a) == canonical(b)
 }
 
 // chatOf is a conversation's chat id: the page and the discussion,
 // "<page>/<discussion>" (one conversation per comment thread).
-func chatOf(page, discussion string) string { return page + "/" + discussion }
+func chatOf(page, discussion string) string { return canonical(page) + "/" + canonical(discussion) }
 
 // splitChat reads a chat id chatOf made.
 func splitChat(chat string) (page, discussion string, ok bool) {
@@ -96,7 +108,9 @@ func splitChat(chat string) (page, discussion string, ok bool) {
 // is, and whether the dock's own connection wrote it.
 type notice struct {
 	comment, page, discussion string
-	own                       bool
+	// authors are the event's author ids (a fallback for the sender).
+	authors []string
+	own     bool
 }
 
 // screen reads an event cheaply (no call to Notion): ok=false for what
@@ -110,10 +124,10 @@ func screen(e event, w Workspace) (notice, bool) {
 	if e.WorkspaceID != "" && w.WorkspaceID != "" && !sameID(e.WorkspaceID, w.WorkspaceID) {
 		return notice{}, false
 	}
-	n := notice{comment: e.Entity.ID, page: e.Data.PageID, discussion: e.Data.DiscussionID}
-	if !validID(n.page) || !validID(n.discussion) {
+	if !validID(e.Data.PageID) || !validID(e.Data.DiscussionID) {
 		return notice{}, false
 	}
+	n := notice{comment: canonical(e.Entity.ID), page: canonical(e.Data.PageID), discussion: canonical(e.Data.DiscussionID)}
 	for _, a := range e.Authors {
 		switch {
 		case sameID(a.ID, w.BotID):
@@ -123,6 +137,7 @@ func screen(e event, w Workspace) (notice, bool) {
 			// reply between two bots would never end.
 			return notice{}, false
 		}
+		n.authors = append(n.authors, a.ID)
 	}
 	return n, true
 }
@@ -145,11 +160,25 @@ type verdict struct {
 
 // called reads a comment's text and tells whether it calls the crew: a
 // mention of the connection's bot (picked in Notion's @ menu) or
-// "@name" of an agent of the dock's team, typed as text.
+// "@name" of an agent of the dock's team, typed as text. Only typed text
+// counts: a mention of a person named like an agent ("@Ana" from the
+// menu) calls nobody.
 func called(c comment, botID string, team []agent.Member) verdict {
 	body, bot := readText(c.RichText, botID)
-	_, agentCalled := agent.Mentioned(team, body)
+	typed, _ := readText(plainOnly(c.RichText), botID)
+	_, agentCalled := agent.Mentioned(team, typed)
 	return verdict{body: body, botMentioned: bot, agentCalled: agentCalled}
+}
+
+// plainOnly is items that aren't mentions (what a person typed).
+func plainOnly(items []richText) []richText {
+	out := make([]richText, 0, len(items))
+	for _, it := range items {
+		if it.Type != "mention" {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // build turns a comment into an arrival, or ok=false for one that carries
@@ -157,7 +186,15 @@ func called(c comment, botID string, team []agent.Member) verdict {
 // is not a follow-up in a discussion Seaport answers in (followUp), or it
 // is empty. own comments (the connection's own, posted some other way
 // than a Seaport reply: an agent writing with the token) are recorded.
+// The comment's created_by settles own too, whatever the event's authors
+// said: the connection's own reply must never wake an agent.
 func build(n notice, c comment, d identity.DockID, w Workspace, team []agent.Member, followUp bool) (arrival, bool) {
+	if sameID(c.CreatedBy.ID, w.BotID) {
+		n.own = true
+	} else if c.CreatedBy.Type == "bot" {
+		// Another connection's comment (screen saw no bot author).
+		return arrival{}, false
+	}
 	v := called(c, w.BotID, team)
 	// Notion keeps any character a person pastes; Seaport stores text
 	// without control characters.
@@ -183,15 +220,27 @@ func build(n notice, c comment, d identity.DockID, w Workspace, team []agent.Mem
 	}
 	page := n.page
 	if c.Parent.Type == "page_id" && validID(c.Parent.PageID) {
-		page = c.Parent.PageID
+		page = canonical(c.Parent.PageID)
 	}
 	discussion := n.discussion
 	if validID(c.DiscussionID) {
-		discussion = c.DiscussionID
+		discussion = canonical(c.DiscussionID)
 	}
-	senderID := c.CreatedBy.ID
+	// The sender is the comment's author, else the event's first author:
+	// never one handle shared by every unknown sender, which a customs rule
+	// on it would cover.
+	senderID := canonical(c.CreatedBy.ID)
 	if !validID(senderID) {
-		senderID = "unknown"
+		senderID = ""
+		for _, a := range n.authors {
+			if validID(a) {
+				senderID = canonical(a)
+				break
+			}
+		}
+	}
+	if senderID == "" {
+		return arrival{}, false
 	}
 	name := strings.TrimSpace(text.StripControl(c.DisplayName.ResolvedName))
 	if name == "" {

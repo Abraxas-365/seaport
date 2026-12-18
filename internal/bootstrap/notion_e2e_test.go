@@ -381,6 +381,13 @@ func TestNotionDock(t *testing.T) {
 	if code, out := p.notionWebhook(d, verification, ntEvent(replyID, ntDisc, ntBot, "bot")); code != http.StatusOK || out["status"] != "recorded" || out["created"] != false {
 		t.Fatalf("echo of our reply: %d %v", code, out)
 	}
+	// The same echo with no authors and the id undashed: the comment's
+	// created_by says it is ours, and ids match whatever their spelling.
+	bare := ntEvent(strings.ReplaceAll(replyID, "-", ""), ntDisc, ntBot, "bot")
+	bare["authors"] = []any{}
+	if code, out := p.notionWebhook(d, verification, bare); code != http.StatusOK || out["status"] != "recorded" || out["created"] != false {
+		t.Fatalf("echo of our reply without authors: %d %v", code, out)
+	}
 	nt.add(ntComment(ntID(6), ntDisc, ntBot, "Seaport", ntText("Posted by the agent with the API")))
 	if code, out := p.notionWebhook(d, verification, ntEvent(ntID(6), ntDisc, ntBot, "bot")); code != http.StatusOK || out["status"] != "recorded" || out["created"] != true {
 		t.Fatalf("agent's own comment: %d %v", code, out)
