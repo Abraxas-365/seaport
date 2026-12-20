@@ -47,8 +47,9 @@ function SignInForm() {
   const location = useLocation()
   const error = new URLSearchParams(location.search).get("signin_error")
   const [leaving, setLeaving] = React.useState(false)
-  // Come back to where the user was (the server only accepts local paths).
-  const next = location.pathname === "/" ? undefined : location.pathname + location.search
+  // Come back to where the user was, tab included (#navegador: a takeover's
+  // notice links there); the server only accepts local paths.
+  const next = location.pathname === "/" ? undefined : location.pathname + location.search + location.hash
   return (
     <div className="rounded-2xl border bg-card p-6 shadow-sm">
       <FieldGroup>

@@ -48,6 +48,7 @@ import type {
   SlotAccount,
   SlotLog,
   SlotLogin,
+  TakeoverView,
   UsageDay,
   ProfileInput,
   ProfileVersion,
@@ -297,6 +298,14 @@ export const api = {
     request<void>("DELETE", `${v1}/agents/${id}/secrets/${encodeURIComponent(name)}`),
   endTakeover: (id: string, host: string) =>
     request<LibraryAgent>("DELETE", `${v1}/agents/${id}/takeovers/${encodeURIComponent(host)}`),
+  // A takeover link (no Seaport session): its token, from the URL's
+  // fragment, is traded once for the takeover cookie (Path /takeover),
+  // which then reaches the takeover, its viewer and its Listo only.
+  openTakeoverLink: (token: string) => request<TakeoverView>("POST", "/takeover/session", { token }),
+  takeoverSession: () => request<TakeoverView>("GET", "/takeover/session"),
+  takeoverDone: () => request<void>("POST", "/takeover/done"),
+  takeoverSocket: (slot: number) =>
+    `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/takeover/browser?slot=${slot}`,
   /** The browser viewer's WebSocket URL (CDP as it is; the session cookie authenticates). */
   browserSocket: (agent: string, slot: number) =>
     `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${v1}/agents/${agent}/hosting/slots/${slot}/browser`,

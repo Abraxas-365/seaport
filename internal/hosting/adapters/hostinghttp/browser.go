@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Abraxas-365/seaport/internal/errx"
@@ -56,7 +57,7 @@ func (h *Handler) browser(c fiber.Ctx) error {
 	}
 	// The upgrade is refused only for a bad handshake; the viewer is
 	// closed either way by serve or here.
-	upgrade := websocket.New(func(ws *websocket.Conn) { serveBrowser(ws, conn) }, websocket.Config{AllowEmptyOrigin: true})
+	upgrade := websocket.New(func(ws *websocket.Conn) { serveBrowser(ws, conn, nil) }, websocket.Config{AllowEmptyOrigin: true})
 	if err := upgrade(c); err != nil {
 		conn.Close()
 		return err
@@ -64,16 +65,30 @@ func (h *Handler) browser(c fiber.Ctx) error {
 	return nil
 }
 
-// serveBrowser copies frames both ways until either side ends. It runs on
-// the hijacked connection's goroutine.
-func serveBrowser(ws *websocket.Conn, conn hosting.BrowserConn) {
+// cdpFilter checks a message from the web before it reaches the browser
+// (hosting.LinkCDP): the message to forward, or an answer to send back
+// instead; an error closes the viewer.
+type cdpFilter func(msg []byte) (forward, answer []byte, err error)
+
+// serveBrowser copies frames both ways until either side ends, through
+// filter when there is one (a takeover link's viewer). It runs on the
+// hijacked connection's goroutine.
+func serveBrowser(ws *websocket.Conn, conn hosting.BrowserConn, filter cdpFilter) {
 	defer ws.Close()
 	defer conn.Close()
 	ws.SetReadLimit(hosting.MaxBrowserMessage)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan struct{}, 2)
-	// browser → web: the one writer of ws.
+	// Both directions may write to the web (the filter's answers).
+	var wmu sync.Mutex
+	write := func(msg []byte) error {
+		wmu.Lock()
+		defer wmu.Unlock()
+		_ = ws.SetWriteDeadline(time.Now().Add(browserWrite))
+		return ws.WriteMessage(websocket.TextMessage, msg)
+	}
+	// browser → web
 	go func() {
 		defer func() { done <- struct{}{} }()
 		for {
@@ -84,11 +99,12 @@ func serveBrowser(ws *websocket.Conn, conn hosting.BrowserConn) {
 					reason = err.Error()
 					slog.Debug("browser viewer", "err", err)
 				}
+				wmu.Lock()
 				_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, truncate(reason)), time.Now().Add(time.Second))
+				wmu.Unlock()
 				return
 			}
-			_ = ws.SetWriteDeadline(time.Now().Add(browserWrite))
-			if err := ws.WriteMessage(websocket.TextMessage, msg); err != nil {
+			if err := write(msg); err != nil {
 				return
 			}
 		}
@@ -100,6 +116,20 @@ func serveBrowser(ws *websocket.Conn, conn hosting.BrowserConn) {
 			_, msg, err := ws.ReadMessage()
 			if err != nil {
 				return
+			}
+			if filter != nil {
+				forward, answer, err := filter(msg)
+				if err != nil {
+					slog.Debug("browser viewer: message refused", "err", err)
+					return
+				}
+				if answer != nil {
+					if err := write(answer); err != nil {
+						return
+					}
+					continue
+				}
+				msg = forward
 			}
 			if err := conn.Write(ctx, msg); err != nil {
 				return

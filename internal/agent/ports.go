@@ -57,6 +57,17 @@ type Commands interface {
 	// agent.takeover per host); it answers how many ended. The claim
 	// sweeper runs it.
 	SweepTakeovers(ctx context.Context, now time.Time) (int, error)
+	// OpenTakeoverLink trades a takeover link's token (the notice's URL,
+	// see link.go) for a session: once, before the link expires, while the
+	// takeover is open (NotFound otherwise; Conflict when it was opened
+	// already). It publishes agent.takeover (opened) and tells the
+	// conversation the notice went to. System-wide: the token names its
+	// organization.
+	OpenTakeoverLink(ctx context.Context, token string) (LinkSession, error)
+	// TakeoverSession is what a link's session secret reaches: its
+	// takeover, while it is open and the session lasts (NotFound
+	// otherwise). System-wide, like OpenTakeoverLink.
+	TakeoverSession(ctx context.Context, secret string) (TakeoverAccess, error)
 }
 
 // Assistant tells a person about a takeover and wakes the agent when it
@@ -66,9 +77,14 @@ type Commands interface {
 type Assistant interface {
 	// Notify tells a person: on the takeover's conversation
 	// (AssistConversation) or by opening one at the named destination of
-	// one of the agent's docks. It answers the conversation the notice
-	// went to.
-	Notify(ctx context.Context, organization identity.OrganizationID, agent Agent, t Takeover, where string) (identity.ConversationID, error)
+	// one of the agent's docks. With a link (the profile's BrowserLink),
+	// the notice carries it when the conversation's kind allows (groups
+	// only with Link.Groups) and the port has a public URL. It answers
+	// where the notice went and whether the link did.
+	Notify(ctx context.Context, organization identity.OrganizationID, agent Agent, t Takeover, where string, link Link) (Notice, error)
+	// Opened tells the conversation the notice went to that its link was
+	// opened (an audit note: a link someone else opened first is seen).
+	Opened(ctx context.Context, organization identity.OrganizationID, agent Agent, t Takeover, in identity.ConversationID) error
 	// Wake posts a system message in the conversation, addressed to the
 	// agent, saying the takeover at the host ended: a person is done, or
 	// nobody came (end).
@@ -176,9 +192,26 @@ type Repository interface {
 	// OpenSecrets are the agent's secrets with their values.
 	OpenSecrets(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID) ([]SecretValue, error)
 	// SetTakeovers replaces the agent's takeovers under its row lock,
-	// through change (the current list in, the new one out).
+	// through change (the current list in, the new one out); the links of
+	// hosts no longer listed are deleted with it.
 	SetTakeovers(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, change func(Takeovers) Takeovers) (Agent, error)
 	// StaleTakeovers lists, across organizations, the live agents with a
 	// takeover asked at or before cutoff (the sweeper's input).
 	StaleTakeovers(ctx context.Context, cutoff time.Time) ([]AgentRef, error)
+	// SaveLink stores the link of the agent's open takeover at host,
+	// replacing only an older link that expired unopened: NotFound when
+	// the host has no takeover open, Conflict when its link was opened or
+	// may still be (a notice sent meanwhile carries it).
+	SaveLink(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, host, tokenHash string, expires time.Time) error
+	// DropLink deletes the host's link if it is still tokenHash's (a
+	// notice that went out without it), never a link sent since.
+	DropLink(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, host, tokenHash string) error
+	// OpenLink marks the link with tokenHash opened now with the session's
+	// hash, once, before it expires: NotFound for an unknown or expired
+	// link, Conflict for one opened already. System-wide (the token
+	// names its organization).
+	OpenLink(ctx context.Context, tokenHash, sessionHash string, now time.Time) (LinkRecord, error)
+	// LinkBySession is the opened link whose session has sessionHash,
+	// opened after since (NotFound otherwise). System-wide, like OpenLink.
+	LinkBySession(ctx context.Context, sessionHash string, since time.Time) (LinkRecord, error)
 }

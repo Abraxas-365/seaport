@@ -78,6 +78,12 @@ type Profile struct {
 	// by name. The takeover's notice goes there as a message; when a
 	// person ends it from the web, the agent is woken in the same place.
 	BrowserAssist string `json:"browser_assist"`
+	// BrowserLink puts a one-time link in the takeover's notice (a person
+	// opens the agent's browser from their phone without signing in to
+	// Seaport): "" never (the notice links the web app), LinkDirect only
+	// when the notice goes to a one-to-one chat, LinkAlways in groups too
+	// (anyone in the group could open it first). Needs BrowserAssist.
+	BrowserLink string `json:"browser_link"`
 	// BrowserDetect: the connector watches the browser's pages and asks
 	// for a takeover itself when one needs a sign-in, a captcha or a code
 	// (the model doesn't have to notice). Needs Browser.
@@ -111,6 +117,13 @@ type Profile struct {
 // AssistConversation is BrowserAssist's "the conversation the agent is
 // working" (the call's conversation_id).
 const AssistConversation = "conversation"
+
+// BrowserLink values: the notice's one-time link goes to one-to-one chats
+// only (LinkDirect), or to groups too (LinkAlways).
+const (
+	LinkDirect = "direct"
+	LinkAlways = "always"
+)
 
 // Skill is a SKILL.md: a name, when to use it, and its instructions.
 type Skill struct {
@@ -167,6 +180,8 @@ type SaveProfile struct {
 	Browser      bool
 	// BrowserAssist: "", AssistConversation or a destination name.
 	BrowserAssist string
+	// BrowserLink: "", LinkDirect or LinkAlways; needs BrowserAssist.
+	BrowserLink string
 	// BrowserDetect and BrowserIgnoreHosts need Browser; hosts are
 	// lowercased and must be unique.
 	BrowserDetect      bool
@@ -258,6 +273,12 @@ func (p SaveProfile) Validate() error {
 	}
 	if p.BrowserAssist != "" && p.BrowserAssist != AssistConversation && !assistDestination.MatchString(p.BrowserAssist) {
 		return errx.InvalidField("browser_assist", "browser_assist must be empty, \"conversation\" or a destination name (1-64 lowercase letters, digits, - or _)")
+	}
+	if p.BrowserLink != "" && p.BrowserLink != LinkDirect && p.BrowserLink != LinkAlways {
+		return errx.InvalidField("browser_link", "browser_link must be empty, \"direct\" or \"always\"")
+	}
+	if p.BrowserLink != "" && p.BrowserAssist == "" {
+		return errx.InvalidField("browser_link", "browser_link needs browser_assist (the link goes in the takeover's notice)")
 	}
 	if p.BrowserDetect && !p.Browser {
 		return errx.InvalidField("browser_detect", "browser_detect needs the browser on")

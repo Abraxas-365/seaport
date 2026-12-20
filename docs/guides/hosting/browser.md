@@ -60,7 +60,32 @@ seaport agents profile set surf -browser-assist oncall     # a destination of on
 seaport agents profile set surf -browser-assist none
 ```
 
-A takeover is also visible in the API: `GET /api/v1/agents/{id}` answers `takeovers` (`host`, `kind`, `note`, `by`, `path`, `conversation_id`, `at`, `notified_at`, `notified_in`), and `DELETE /api/v1/agents/{id}/takeovers/{host}` ends one. Both change `agent.updated`, and each ask, **Listo** and expiry is an `agent.takeover` [event](../../reference/events.md): who asked (the agent or the detector), for what, and who ended it — the audit trail of people entering the agent's browser, kept in the event log after the card clears.
+A takeover is also visible in the API: `GET /api/v1/agents/{id}` answers `takeovers` (`host`, `kind`, `note`, `by`, `path`, `conversation_id`, `at`, `notified_at`, `notified_in`), and `DELETE /api/v1/agents/{id}/takeovers/{host}` ends one. Both change `agent.updated`, and each ask, opened link, **Listo** and expiry is an `agent.takeover` [event](../../reference/events.md): who asked (the agent or the detector), for what, and who ended it — the audit trail of people entering the agent's browser, kept in the event log after the card clears.
+
+### A link in the notice
+
+The notice's usual link opens the web app, so the person must have a Seaport account and sign in. The profile's `browser_link` puts a one-time link in the notice instead, for a person who reads it on a phone and has no account:
+
+- `direct`: only when the notice goes to a one-to-one chat (a WhatsApp chat with one person, a direct message).
+- `always`: group chats too. Anyone in the group can open it first; prefer `direct`.
+- Empty (default): no link; the notice points at the web app.
+
+It needs `browser_assist` and `SEAPORT_PUBLIC_URL`. The message reads *Ábrelo desde aquí, sin iniciar sesión (una sola vez, hasta las 10:15 UTC): https://seaport.example.com/takeover#…*. The link:
+
+- Opens once, within `SEAPORT_TAKEOVER_LINK_TTL` (15 minutes by default), and only while the takeover is open. A second open shows *Este enlace ya se abrió*; an expired one, or one whose takeover ended, *El enlace ya no sirve*.
+- Keeps its secret after `#`, which link previews (WhatsApp, Slack) don't fetch, so a preview doesn't use it up. Seaport stores only its hash.
+- Is traded on opening for a cookie that reaches the agent's browser and **Listo** for that takeover only: no other page of Seaport, no other agent. It ends with the takeover (**Listo**, from the link or the web, or the hourly sweep) or an hour after it was opened, and an open viewer closes then.
+- Drives the browser the way the page does, and nothing more: it can look, tap, type, scroll, open tabs and go to web pages, but not read the browser's cookies or storage, run scripts or open local pages (`file://`, `chrome://`, the machine's own addresses). The **Sesiones** panel is only in the web app.
+- Tells the conversation when it is opened (*Alguien abrió el enlace al navegador del agente…*), and is an `agent.takeover` event with state `opened`, so whoever got the notice sees it if someone else opened it first. **Listo** from the link records `enlace` as who ended it.
+
+At a destination, the link follows the notice in a second message once the conversation is open (its kind is known then). The page is made for a phone: the agent's browser fills the screen, a tap clicks, a drag scrolls, two fingers zoom, and **Teclado** opens the phone's keyboard to type into the page.
+
+The notice stays in the conversation's history like any message, but without the link's secret: Seaport keeps it as `/takeover#…`, so neither people reading the conversation in Seaport nor the agent (its `history` tool) can open it. Only the chat has the full link. On an `api` dock, whose app reads its messages from the API, the stored message keeps it.
+
+```sh
+seaport agents profile set surf -browser-assist conversation -browser-link direct
+seaport agents profile set surf -browser-link none
+```
 
 ### Seaport detects it
 

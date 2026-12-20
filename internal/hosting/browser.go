@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Abraxas-365/seaport/internal/agent"
 	"github.com/Abraxas-365/seaport/internal/identity"
 )
 
@@ -65,3 +66,24 @@ const (
 	BrowserOpened = "opened"
 	BrowserClosed = "closed"
 )
+
+// TakeoverView is what a takeover link's page shows (GET and POST
+// /takeover/session): who asks, what for, until when, and the agent's
+// running slots, whose browser it may open. No conversation, no
+// organization.
+type TakeoverView struct {
+	// Agent is the agent's name.
+	Agent string             `json:"agent"`
+	Host  string             `json:"host"`
+	Kind  agent.TakeoverKind `json:"kind"`
+	Note  string             `json:"note,omitempty"`
+	By    agent.TakeoverBy   `json:"by"`
+	// Path is the page's path (the detector's).
+	Path    string    `json:"path,omitempty"`
+	AskedAt time.Time `json:"asked_at"`
+	// ExpiresAt is when the link's session ends at the latest.
+	ExpiresAt time.Time `json:"expires_at"`
+	// Slots are the agent's running slots (the viewer opens the first
+	// unless the page names another).
+	Slots []int `json:"slots"`
+}

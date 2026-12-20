@@ -46,8 +46,12 @@ type wakeCall struct {
 
 type assistant struct{ woken []wakeCall }
 
-func (*assistant) Notify(context.Context, identity.OrganizationID, agent.Agent, agent.Takeover, string) (identity.ConversationID, error) {
-	return identity.ConversationID{}, errors.New("not used")
+func (*assistant) Notify(context.Context, identity.OrganizationID, agent.Agent, agent.Takeover, string, agent.Link) (agent.Notice, error) {
+	return agent.Notice{}, errors.New("not used")
+}
+
+func (*assistant) Opened(context.Context, identity.OrganizationID, agent.Agent, agent.Takeover, identity.ConversationID) error {
+	return errors.New("not used")
 }
 
 func (a *assistant) Wake(_ context.Context, org identity.OrganizationID, _ agent.Agent, t agent.Takeover, end agent.TakeoverEnd, in identity.ConversationID) error {

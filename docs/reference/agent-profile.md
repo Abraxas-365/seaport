@@ -27,6 +27,7 @@ For how to write a good profile, read [Profiles](../guides/profiles.md).
 | `effort` | string | empty | one word, at most 100 characters | The reasoning effort, picked among the harness's session options. Empty leaves the harness default. |
 | `browser` | boolean | `false` | | The agent uses the managed browser of its machine and gets the `ask_takeover` tool. Only a hosted agent whose machine has a `browser.engine` gets one. See [Browser](../guides/hosting/browser.md). |
 | `browser_assist` | string | empty | empty, `conversation` or a destination name (1–64 lowercase letters, digits, `-` or `_`) | Whom Seaport tells when the agent asks for a takeover. Empty: nobody (the takeover shows only in the web). `conversation`: a message in the conversation the agent named in the call. A [destination](../guides/destinations.md) name: a new conversation opened at that destination of one of the agent's docks. Needs `browser` on. See [When a person must take over](../guides/hosting/browser.md#when-a-person-must-take-over). |
+| `browser_link` | string | empty | empty, `direct` or `always` | Puts a one-time link to the agent's browser in the takeover's notice, opened without signing in to Seaport. `direct`: only in one-to-one chats; `always`: group chats too; empty: the notice points at the web app. Needs `browser_assist`. See [A link in the notice](../guides/hosting/browser.md#a-link-in-the-notice). |
 | `browser_detect` | boolean | `false` | | The connector watches the pages the browser loads and, when one needs a person (a sign-in form or a known sign-in host, a captcha widget or wall, a one-time code), records the takeover itself and tells the running turn, whether or not the model noticed. Needs `browser` on. See [Seaport detects it](../guides/hosting/browser.md#seaport-detects-it). |
 | `alarms` | boolean | `false` | | The agent gets the `set_alarm`, `alarms` and `cancel_alarm` tools to wake itself later in a conversation. Turning it off also closes the alarms it already set, without firing them. See [Agent alarms](../guides/alarms.md). |
 | `browser_ignore_hosts` | list of string | empty | 32 hosts, each a site's DNS name, unique | Sites (and their subdomains) the detector never asks a takeover for: a page with a password field the agent never needs to pass. Lowercased. Needs `browser` on. |
@@ -142,6 +143,7 @@ The same document, without `base`, is what `seaport agents profile show -json` p
   "effort": "medium",
   "browser": true,
   "browser_assist": "conversation",
+  "browser_link": "",
   "harness": "claude-code",
   "machine": null,
   "machine_digest": "",

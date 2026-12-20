@@ -128,6 +128,7 @@ Flags of `profile set`:
 | `-effort E` | Reasoning effort, among the harness's options; `none` clears it. |
 | `-browser on\|off` | Whether the agent uses its machine's [managed browser](../guides/hosting/browser.md). |
 | `-browser-assist none\|conversation\|NAME` | Whom Seaport tells when the agent asks for a browser takeover: nobody, the conversation it is working, or a destination `NAME` of one of its docks. |
+| `-browser-link none\|direct\|always` | A one-time link to the agent's browser in the takeover's notice: none, in one-to-one chats only, or in groups too. Needs `-browser-assist`. |
 | `-alarms on\|off` | Whether the agent may set [alarms](../guides/alarms.md) for itself (`set_alarm`). Off by default. |
 | `-browser-detect on\|off` | Whether the connector detects sign-in, captcha and 2FA pages in the browser and asks the takeover itself. |
 | `-browser-ignore HOSTS` | Comma-separated sites (and their subdomains) the detector leaves alone; `none` clears the list. |

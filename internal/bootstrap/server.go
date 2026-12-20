@@ -155,11 +155,11 @@ func newServer(requireCredentials bool, mount func(app *fiber.App)) *fiber.App {
 }
 
 // isStream: requests that live as long as their stream does (SSE, the crew
-// WebSocket, the browser viewer's, the model gateway's streamed answers),
+// WebSocket, the browser viewer's (the admin's and a takeover link's), the model gateway's streamed answers),
 // which no deadline may cut.
 func isStream(c fiber.Ctx) bool {
 	p := c.Path()
-	return p == "/api/v1/events" || p == "/crew/ws" || strings.HasPrefix(p, hosting.GatewayPath+"/") || hostinghttp.BrowserRoute(p)
+	return p == "/api/v1/events" || p == "/crew/ws" || strings.HasPrefix(p, hosting.GatewayPath+"/") || hostinghttp.BrowserRoute(p) || p == hostinghttp.TakeoverBrowserPath
 }
 
 // Serve runs the HTTP server on the configured address until ctx ends.

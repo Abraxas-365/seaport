@@ -7,7 +7,7 @@ An agent's config has three parts:
 | Part | Fields | Used by |
 | :--- | :--- | :--- |
 | Harness | `harness` | Picks the base image of a hosted agent. A remote agent runs whatever command you give `seaport connect`; the harness is recorded for it. |
-| Profile | `instructions`, `skills`, `mcp_servers`, `approve`, `model`, `effort`, `browser`, `browser_assist`, `browser_detect`, `browser_ignore_hosts`, `alarms` | Both modes. Every field is in [Agent profile](agent-profile.md). |
+| Profile | `instructions`, `skills`, `mcp_servers`, `approve`, `model`, `effort`, `browser`, `browser_assist`, `browser_link`, `browser_detect`, `browser_ignore_hosts`, `alarms` | Both modes. Every field is in [Agent profile](agent-profile.md). |
 | Machine | `machine` | Hosted agents only: image, tools, repositories, model access, network, resources and workspace. See [Machine](#machine). |
 
 Each change makes a new, immutable version, and the agent runs its current one. You edit the config in the web app (the agent's page: **Configuración** and **Dónde corre**), with `seaport agents config apply -f agent.yaml`, or with the API (`PUT /api/v1/agents/{id}/config`). Hosting needs `SEAPORT_RUNTIME=docker` on the port to build and run; see [Hosted agents](../guides/hosting/hosted-agents.md).
@@ -33,6 +33,7 @@ Each change makes a new, immutable version, and the agent runs its current one. 
 | `effort` | string | empty | one word | |
 | `browser` | boolean | `false` | | The agent uses the managed browser of its machine. |
 | `browser_assist` | string | empty | empty, `conversation` or a destination name | Needs `browser`. |
+| `browser_link` | string | empty | empty, `direct` or `always` | Needs `browser_assist`. |
 | `browser_detect` | boolean | `false` | | Needs `browser`. |
 | `browser_ignore_hosts` | list of string | empty | 32 | Needs `browser`. |
 | `alarms` | boolean | `false` | | The agent may set [alarms](../guides/alarms.md) for itself. |

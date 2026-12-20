@@ -101,6 +101,10 @@ type Server struct {
 	// ApprovalTTL (SEAPORT_APPROVAL_TTL, a Go duration, default 24h) is how
 	// long an approval waits for its answer before it expires.
 	ApprovalTTL time.Duration
+	// TakeoverLinkTTL (SEAPORT_TAKEOVER_LINK_TTL, a Go duration, 1m to 1h,
+	// default 15m) is how long a takeover's one-time link waits to be
+	// opened (agent.LinkTTL).
+	TakeoverLinkTTL time.Duration
 	// Per-organization quotas (0 disables one; same for every organization
 	// until plans exist): SEAPORT_MAX_DOCKS (10),
 	// SEAPORT_MAX_CREW_CONNECTIONS (20 live agents),
@@ -283,6 +287,12 @@ func LoadServer() (Server, error) {
 	}
 	if c.ApprovalTTL, err = envDuration("SEAPORT_APPROVAL_TTL", 24*time.Hour); err != nil {
 		return c, err
+	}
+	if c.TakeoverLinkTTL, err = envDuration("SEAPORT_TAKEOVER_LINK_TTL", 15*time.Minute); err != nil {
+		return c, err
+	}
+	if c.TakeoverLinkTTL > time.Hour { // a link never outlives its takeover (agent.TakeoverTTL)
+		return c, errx.InvalidField("SEAPORT_TAKEOVER_LINK_TTL", "SEAPORT_TAKEOVER_LINK_TTL must be at most 1h (a takeover expires after 1h)")
 	}
 	if c.PublicURL == "" {
 		c.PublicURL = "http://" + c.Addr

@@ -977,7 +977,38 @@ net/http mux; only `/healthz` answers 405.
   carries host, kind, `by`, `path`, the conversation and `asked_at`, never
   the note, page content or a credential; the web ignores it
   (`unhandledEvents`: the card follows `agent.updated`). Plan
-  `~/.rness/plans/puerto/browser-assist.md` (complete).
+  `~/.rness/plans/puerto/browser-assist.md` (complete). Takeover links
+  (migration 00055, `agent/link.go`, `agentsvc/links.go`,
+  `hostinghttp/takeover.go`, the web's `/takeover` page; plan
+  `~/.rness/plans/puerto/browser-takeover-link.md`): the profile's
+  `browser_link` (`""` | `direct` | `always`, needs `browser_assist`) puts a
+  one-time link in the notice (`<public URL>/takeover#<token>`: the
+  fragment, which link previews never fetch), only to a one-to-one
+  conversation unless `always`; at a destination it follows as a second
+  message. `takeover_links` (one per org + agent + host) stores only sha256
+  hashes of the 256-bit token and of the session; `SaveLink` replaces only
+  a link that expired unopened (a racing notice gets `Conflict` and goes
+  without one) and a link not sent is dropped by its hash. The notice's
+  ship stores the token as `ship.ConcealedMark` (`ship.Outbound.Conceal`,
+  every channel but `api`), so people reading the conversation and the
+  agent's `history` never see it. `POST /takeover/session` trades the token once (one conditional
+  UPDATE: a second open is `Conflict`; expired after
+  `SEAPORT_TAKEOVER_LINK_TTL`, default `agent.LinkTTL` 15 min) for the
+  `seaport_takeover` cookie (HttpOnly, SameSite=Strict, path `/takeover`),
+  which reaches that takeover's view, `GET /takeover/browser` (the viewer,
+  by `agent.LinkBy`, closed by `Takeover.watch` when the session stops
+  resolving) and `POST /takeover/done` (Listo) only, while the takeover is
+  open and within `agent.LinkSessionTTL` (checked on every request); the
+  open publishes `agent.takeover` `opened` and `Assistant.Opened` tells
+  the notice's conversation (in the background). The link's viewer is not
+  raw CDP: `hosting.LinkCDP` (fuzzed) forwards only the methods and
+  parameters the page uses, re-encoded, with `Page.navigate`/`createTarget`
+  to public http(s) URLs and `Runtime.evaluate` of `hosting.EditableFocus`
+  only (the same text as the web's `editableFocus`,
+  `TestLinkViewerScriptMatchesWeb`), and answers the rest with a CDP
+  error. These routes are public (`publicRoutes`), cross-origin POSTs are
+  refused; there is no rate limit (nothing to guess, and one bucket for
+  every caller behind a proxy would lock real links out).
 - Message media (`ship/attachment.go`, migration 00020,
   `shipsvc/media.go`): a message is text plus attachments (images and
   documents); channels normalize to that (`ship.Inbound.Media`) and nothing downstream branches on a channel's message type. A channel

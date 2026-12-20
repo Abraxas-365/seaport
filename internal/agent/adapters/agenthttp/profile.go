@@ -47,6 +47,8 @@ type profileRequest struct {
 	Browser      bool              `json:"browser"`
 	// BrowserAssist: "", "conversation" or a destination name.
 	BrowserAssist string `json:"browser_assist"`
+	// BrowserLink: "", "direct" or "always" (a one-time link in the notice).
+	BrowserLink string `json:"browser_link"`
 	// BrowserDetect: the connector asks takeovers itself; BrowserIgnoreHosts
 	// are the sites it leaves alone.
 	BrowserDetect      bool     `json:"browser_detect"`
@@ -79,7 +81,7 @@ func (h *Handler) saveProfile(c fiber.Ctx) error {
 	}
 	out, err := h.commands.SaveProfile(c.Context(), p.Organization, id, agent.SaveProfile{Base: req.Base,
 		Instructions: req.Instructions, Skills: req.Skills, MCPServers: req.MCPServers, Approve: req.Approve,
-		Model: req.Model, Effort: req.Effort, Browser: req.Browser, BrowserAssist: req.BrowserAssist,
+		Model: req.Model, Effort: req.Effort, Browser: req.Browser, BrowserAssist: req.BrowserAssist, BrowserLink: req.BrowserLink,
 		BrowserDetect: req.BrowserDetect, BrowserIgnoreHosts: req.BrowserIgnoreHosts, Alarms: req.Alarms, Harness: req.Harness, Machine: req.Machine, CreatedBy: by})
 	if err != nil {
 		return err

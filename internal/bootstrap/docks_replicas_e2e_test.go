@@ -26,6 +26,7 @@ type world struct {
 	mu      sync.Mutex
 	running map[identity.DockID]string // dock → process connected
 	sent    []string                   // process that sent each message
+	texts   []string                   // the text of each message sent
 	// receivers: each process's inbound receiver (its ship service).
 	receivers map[string]dockmodule.Receiver
 }
@@ -133,6 +134,7 @@ func (g exclusiveGateway) Send(_ context.Context, msg dock.Outgoing) error {
 		g.w.t.Errorf("%s sent through dock %s it doesn't run (%q does)", g.name, msg.Dock, g.w.running[msg.Dock])
 	}
 	g.w.sent = append(g.w.sent, g.name)
+	g.w.texts = append(g.w.texts, msg.Text)
 	return nil
 }
 

@@ -145,6 +145,7 @@ WhatsApp bans numbers that send in bursts, so replies over a limit are refused w
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
 | `SEAPORT_APPROVAL_TTL` | `24h` | How long an [approval](../guides/approvals.md) waits for an answer before it expires. A Go duration of at least `1m` (`30m`, `48h`). |
+| `SEAPORT_TAKEOVER_LINK_TTL` | `15m` | How long a takeover's [one-time link](../guides/hosting/browser.md#a-link-in-the-notice) waits to be opened. A Go duration from `1m` to `1h` (a takeover expires after an hour). |
 
 ## Quotas
 

@@ -15,7 +15,8 @@ const (
 	EventUpdated = "agent.updated"
 	// EventDeleted: an agent left the library. Data: Deleted.
 	EventDeleted = "agent.deleted"
-	// EventTakeover: a takeover was asked, ended by a person or expired.
+	// EventTakeover: a takeover was asked, its link opened, ended by a
+	// person or expired.
 	// Data: TakeoverEvent. An audit trail of who asked a person into the
 	// agent's browser and who answered: the agent's takeovers list (in
 	// EventUpdated) is the current state only, and clears as they end.
@@ -41,6 +42,9 @@ const (
 	TakeoverStateDone TakeoverState = "done"
 	// TakeoverStateExpired: nobody came within TakeoverTTL.
 	TakeoverStateExpired TakeoverState = "expired"
+	// TakeoverStateOpened: the takeover's link (the profile's
+	// browser_link) was opened, by someone with no Seaport identity.
+	TakeoverStateOpened TakeoverState = "opened"
 )
 
 // State is the end as an event state.

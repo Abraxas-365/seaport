@@ -35,6 +35,9 @@ type profileFile struct {
 	// BrowserAssist: whom to tell about a takeover ("", conversation or a
 	// destination name).
 	BrowserAssist string `json:"browser_assist"`
+	// BrowserLink: a one-time link to the browser in the takeover's notice
+	// ("", direct: one-to-one chats only, always: groups too).
+	BrowserLink string `json:"browser_link"`
 	// BrowserDetect: the connector asks takeovers itself; BrowserIgnoreHosts
 	// are the sites it leaves alone.
 	BrowserDetect      bool     `json:"browser_detect"`
@@ -120,6 +123,7 @@ func setProfile(ctx context.Context, a *admin, ag agent.Agent, base string, args
 	effort := fs.String("effort", "", "reasoning effort, among the harness's options (\"none\" clears)")
 	browser := fs.String("browser", "", "on|off: use the machine's managed browser (hosted agents)")
 	assist := fs.String("browser-assist", "", "whom to tell about a takeover: none|conversation|<destination name>")
+	link := fs.String("browser-link", "", "one-time link to the browser in the takeover's notice: none|direct (one-to-one chats)|always (groups too)")
 	detect := fs.String("browser-detect", "", "on|off: the connector detects sign-in, captcha and 2FA pages and asks the takeover itself")
 	ignore := fs.String("browser-ignore", "", "comma-separated sites the detector leaves alone (\"none\" clears)")
 	alarms := fs.String("alarms", "", "on|off: the agent may set alarms for itself (set_alarm: wake it later in a conversation)")
@@ -129,7 +133,7 @@ func setProfile(ctx context.Context, a *admin, ag agent.Agent, base string, args
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if len(set) == 0 {
-		return errx.Validation("nothing to change: -f, -instructions-file, -skills-dir, -skill, -rm-skill, -approve, -model, -effort, -browser, -browser-assist, -browser-detect, -browser-ignore or -alarms")
+		return errx.Validation("nothing to change: -f, -instructions-file, -skills-dir, -skill, -rm-skill, -approve, -model, -effort, -browser, -browser-assist, -browser-link, -browser-detect, -browser-ignore or -alarms")
 	}
 	// Start from the current profile (with skill bodies): flags edit it.
 	var cur agent.Profile
@@ -213,6 +217,9 @@ func setProfile(ctx context.Context, a *admin, ag agent.Agent, base string, args
 	}
 	if set["browser-assist"] {
 		p.BrowserAssist = cleared(*assist)
+	}
+	if set["browser-link"] {
+		p.BrowserLink = cleared(*link)
 	}
 	if set["browser-detect"] {
 		switch *detect {
@@ -344,7 +351,7 @@ func readSecret(name string) (string, error) {
 
 func fileOf(p agent.Profile) profileFile {
 	return profileFile{Instructions: p.Instructions, Skills: p.Skills, MCPServers: p.MCPServers,
-		Approve: p.Approve, Model: p.Model, Effort: p.Effort, Browser: p.Browser, BrowserAssist: p.BrowserAssist,
+		Approve: p.Approve, Model: p.Model, Effort: p.Effort, Browser: p.Browser, BrowserAssist: p.BrowserAssist, BrowserLink: p.BrowserLink,
 		BrowserDetect: p.BrowserDetect, BrowserIgnoreHosts: p.BrowserIgnoreHosts, Alarms: p.Alarms}
 }
 
@@ -354,7 +361,7 @@ func printProfile(name string, p agent.Profile) {
 		return
 	}
 	fmt.Fprintf(stdout, "agent %s, profile v%d (%s, %s)\n", name, p.Version, p.CreatedBy, p.CreatedAt.Local().Format("2006-01-02 15:04"))
-	fmt.Fprintf(stdout, "approve: %s  model: %s  effort: %s  browser: %s  browser-assist: %s  browser-detect: %s  browser-ignore: %s  alarms: %s\n", orDash(p.Approve, "connector"), orDash(p.Model, "harness default"), orDash(p.Effort, "harness default"), onOff(p.Browser), orDash(p.BrowserAssist, "nobody"), onOff(p.BrowserDetect), orDash(strings.Join(p.BrowserIgnoreHosts, ","), "none"), onOff(p.Alarms))
+	fmt.Fprintf(stdout, "approve: %s  model: %s  effort: %s  browser: %s  browser-assist: %s  browser-link: %s  browser-detect: %s  browser-ignore: %s  alarms: %s\n", orDash(p.Approve, "connector"), orDash(p.Model, "harness default"), orDash(p.Effort, "harness default"), onOff(p.Browser), orDash(p.BrowserAssist, "nobody"), orDash(p.BrowserLink, "none"), onOff(p.BrowserDetect), orDash(strings.Join(p.BrowserIgnoreHosts, ","), "none"), onOff(p.Alarms))
 	fmt.Fprintf(stdout, "\ninstructions (%d chars):\n", len(p.Instructions))
 	if p.Instructions == "" {
 		fmt.Fprintln(stdout, "  -")

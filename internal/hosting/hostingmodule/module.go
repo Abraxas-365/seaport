@@ -146,6 +146,14 @@ func defaultEgressURL(agentURL string, addr net.Addr) string {
 // hosting|build and /api/v1/agents/{id}/usage.
 func (m *Module) Register(r httpx.Router) { m.http.Register(r) }
 
+// RegisterTakeover returns the takeover link's public routes (/takeover/…,
+// mount with the other public ones, before /api/'s auth): the link's
+// session reaches the takeover through agents and its browser through
+// hosting. secure marks the cookie HTTPS-only.
+func (m *Module) RegisterTakeover(agents agent.Commands, secure bool) func(httpx.Router) {
+	return hostinghttp.NewTakeover(agents, m.Service, m.Service, secure).RegisterPublic
+}
+
 // Workspace is GET /crew/workspace (mount behind crew auth).
 func (m *Module) Workspace() httpx.Handler { return m.http.Workspace() }
 

@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { LoadingState, NoAccess, SeaportMark } from "@/components/seaport"
 import { AppShell } from "@/app-shell"
 import { LoginPage } from "@/pages/login"
+import { TakeoverPage } from "@/pages/takeover"
 import { InboxIndex, InboxPage } from "@/pages/inbox"
 import { ConversationPage } from "@/pages/conversation"
 import { CustomsPage } from "@/pages/customs"
@@ -29,7 +30,11 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={300}>
         <BrowserRouter>
-          <Gate />
+          <Routes>
+            {/* A takeover link's page: its own cookie, no Seaport session. */}
+            <Route path="/takeover" element={<TakeoverPage />} />
+            <Route path="*" element={<Gate />} />
+          </Routes>
         </BrowserRouter>
         <Toaster position="bottom-right" richColors />
       </TooltipProvider>

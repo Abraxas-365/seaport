@@ -3,6 +3,7 @@ package ship
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Abraxas-365/seaport/internal/agent"
@@ -233,11 +234,22 @@ type Outbound struct {
 	// the channel's way (GitHub: committed and linked; WhatsApp: image or
 	// document messages; api: read from the API).
 	Files []File
+	// Conceal is a secret in Text (a takeover link's token) the channel
+	// gets but the stored ship doesn't: it is kept, published and read
+	// back (history, the agent's tools) as ConcealedMark. Not on an api
+	// dock, whose app reads its messages from the API.
+	Conceal string
 }
+
+// ConcealedMark stands for an Outbound's Conceal in the stored ship.
+const ConcealedMark = "…"
 
 func (o Outbound) Validate() error {
 	if o.Conversation.IsZero() {
 		return errx.InvalidField("conversation_id", "conversation_id is required")
+	}
+	if o.Conceal != "" && !strings.Contains(o.Text, o.Conceal) {
+		return errx.InvalidField("conceal", "what to conceal must be in the text")
 	}
 	if len(o.Files) > 0 {
 		if err := ValidateFiles(o.Files); err != nil {
