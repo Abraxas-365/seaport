@@ -245,8 +245,10 @@ func wireFixtures() map[string]any {
 		"config":          config,
 		"build":           build,
 		"hosted":          hosted,
-		"vault":           vlt,
-		"vaults":          query.Paginated[vault.Vault]{Items: []vault.Vault{vlt}, Page: page(1)},
+		"takeover_view": hosting.TakeoverView{Agent: libAgent.Name, Host: libAgent.Takeovers[0].Host, Kind: libAgent.Takeovers[0].Kind,
+			Note: libAgent.Takeovers[0].Note, By: agent.TakeoverByAgent, AskedAt: at(0), ExpiresAt: at(1), Slots: []int{1}},
+		"vault":  vlt,
+		"vaults": query.Paginated[vault.Vault]{Items: []vault.Vault{vlt}, Page: page(1)},
 		"vault_detail": struct {
 			vault.Vault
 			vault.Grants

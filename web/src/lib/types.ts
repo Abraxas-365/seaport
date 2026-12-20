@@ -71,6 +71,7 @@ export type ProfileInput = Pick<
   | "effort"
   | "browser"
   | "browser_assist"
+  | "browser_link"
   | "browser_detect"
   | "browser_ignore_hosts"
   | "alarms"

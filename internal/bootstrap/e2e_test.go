@@ -193,7 +193,7 @@ func (p *port) saveConfig(a identity.AgentID, edit func(body map[string]any)) (i
 	}
 	body := map[string]any{"base": c.Version, "instructions": c.Instructions, "skills": c.Skills,
 		"mcp_servers": c.MCPServers, "approve": c.Approve, "model": c.Model, "effort": c.Effort, "browser": c.Browser,
-		"browser_assist": c.BrowserAssist, "browser_detect": c.BrowserDetect, "browser_ignore_hosts": hosts,
+		"browser_assist": c.BrowserAssist, "browser_link": c.BrowserLink, "browser_detect": c.BrowserDetect, "browser_ignore_hosts": hosts,
 		"harness": c.Harness, "machine": machine}
 	edit(body)
 	var out agent.Profile

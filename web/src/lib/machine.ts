@@ -232,6 +232,7 @@ export const emptyConfig: ProfileInput = {
   effort: "",
   browser: false,
   browser_assist: "",
+  browser_link: "",
   browser_detect: false,
   browser_ignore_hosts: [],
   alarms: false,

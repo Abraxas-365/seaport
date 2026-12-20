@@ -104,6 +104,17 @@ describe("AgentPage", () => {
     expect(screen.getByRole("button", { name: /Guardar v/ })).toBeEnabled()
   })
 
+  it("offers the notice's one-time link only while someone is told", () => {
+    const { qc, a } = seeded({ profile: { browser: true, browser_assist: "", browser_link: "" } })
+    const { unmount } = renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))
+    expect(screen.getByRole("combobox", { name: "Avisar a una persona" })).toBeInTheDocument()
+    expect(screen.queryByRole("combobox", { name: "Enlace de un solo uso en el aviso" })).not.toBeInTheDocument()
+    unmount()
+    const told = seeded({ profile: { browser: true, browser_assist: "conversation", browser_link: "direct" } })
+    renderAt(<AgentPage />, told.qc, at(told.a.id, "#configuracion"))
+    expect(screen.getByRole("combobox", { name: "Enlace de un solo uso en el aviso" })).toHaveTextContent("Solo en chats uno a uno")
+  })
+
   it("won't save a Claude key before its secret is picked", async () => {
     const { qc, a } = seeded()
     renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))

@@ -305,6 +305,7 @@ func Build(ctx context.Context, cfg config.Server, opts Options) (*App, error) {
 	docks.BindTeams(agents.Service)
 	convs.Service.Bind(ships.Service)
 	agents.Service.Bind(ships.Service.Takeovers(), ships.Service)
+	agents.Service.SetLinkTTL(cfg.TakeoverLinkTTL)
 	vaults := vaultmodule.New(db, agents.Service, docks.Service, convs.Service, bus, cfg.MaxVaults)
 	schedules := schedulemodule.New(db, convs.Service, agents.Service, bus, cfg.MaxSchedules)
 	schedules.Bind(ships.Service)
@@ -366,7 +367,7 @@ func Build(ctx context.Context, cfg config.Server, opts Options) (*App, error) {
 	srv := newServer(cfg.Auth != config.AuthNone, func(app *fiber.App) {
 		mountNative(app, nativeRoutes{cfg: cfg, auth: auth, limit: httpx.NewRateLimit(cfg.APIRate, cfg.APIBurst),
 			admin:  admin,
-			public: []func(httpx.Router){docks.RegisterPublic}, githubToken: docks.GitHubToken(), events: eventsse.Handler(bus, done, EventPermissions), ws: crew.WS(), mcp: crew.MCP(), gateway: hosted.Gateway(),
+			public: []func(httpx.Router){docks.RegisterPublic, hosted.RegisterTakeover(agents.Service, strings.HasPrefix(cfg.PublicURL, "https://"))}, githubToken: docks.GitHubToken(), events: eventsse.Handler(bus, done, EventPermissions), ws: crew.WS(), mcp: crew.MCP(), gateway: hosted.Gateway(),
 			kit: crew.Kit(), attachment: crew.Attachment(), reply: crew.Reply(), workspace: hosted.Workspace(),
 			askApproval: crew.AskApproval(), approval: crew.Approval(), askTakeover: crew.AskTakeover(),
 			// Everything else is the admin UI (client routes fall back to index.html).

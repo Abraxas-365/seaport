@@ -507,7 +507,13 @@ func (s *Service) Send(ctx context.Context, org identity.OrganizationID, input s
 	}
 	// Stored before sending so the channel's echo of it is a duplicate;
 	// refused (429) when the dock or the conversation sent too much lately.
-	out, err := s.repo.CreateOutbound(ctx, org, identity.NewShipID(), input, conv.Dock, msgID, attachments, s.limits.Check)
+	// A concealed secret is stored as ship.ConcealedMark (an api dock's
+	// app reads its messages from the API, so it keeps the text).
+	stored := input
+	if input.Conceal != "" && conv.Channel != dock.ChannelAPI {
+		stored.Text = strings.ReplaceAll(input.Text, input.Conceal, ship.ConcealedMark)
+	}
+	out, err := s.repo.CreateOutbound(ctx, org, identity.NewShipID(), stored, conv.Dock, msgID, attachments, s.limits.Check)
 	if err != nil {
 		if errx.IsType(err, errx.TypeBusiness) {
 			slog.Warn("outbound refused", "organization", org, "dock", conv.Dock, "conversation", conv.ID, "err", err)

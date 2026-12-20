@@ -34,13 +34,15 @@ type Service struct {
 	now     func() time.Time
 	// poll is how often a blocked ask_takeover looks for its end.
 	poll time.Duration
+	// linkTTL is how long a takeover link waits to be opened.
+	linkTTL time.Duration
 }
 
 func New(repo agent.Repository, revoker agent.Revoker, events event.Publisher) *Service {
 	if events == nil {
 		events = event.Nop{}
 	}
-	return &Service{repo: repo, revoker: revoker, events: events, now: func() time.Time { return time.Now().UTC() }, poll: takeoverPoll}
+	return &Service{repo: repo, revoker: revoker, events: events, now: func() time.Time { return time.Now().UTC() }, poll: takeoverPoll, linkTTL: agent.LinkTTL}
 }
 
 // Bind sets the assistant and the releaser (the ship service; either may
@@ -171,11 +173,19 @@ func (s *Service) notify(ctx context.Context, org identity.OrganizationID, a age
 		slog.Info("takeover not announced: the call named no conversation", "agent", a.Name, "host", t.Host)
 		return a
 	}
-	in, err := s.assistant.Notify(ctx, org, a, t, p.BrowserAssist)
+	link := s.offerLink(ctx, a, t, p)
+	n, err := s.assistant.Notify(ctx, org, a, t, p.BrowserAssist, link)
+	if link.Token != "" && (err != nil || !n.Linked) {
+		// The link didn't go out: nobody may open it.
+		if derr := s.repo.DropLink(ctx, org, a.ID, t.Host, hashSecret(link.Token)); derr != nil {
+			slog.Warn("drop unsent takeover link", "agent", a.Name, "host", t.Host, "err", derr)
+		}
+	}
 	if err != nil {
 		slog.Warn("announce takeover", "agent", a.Name, "host", t.Host, "where", p.BrowserAssist, "err", err)
 		return a
 	}
+	in := n.Conversation
 	now := s.now()
 	marked, err := s.repo.SetTakeovers(ctx, org, a.ID, func(l agent.Takeovers) agent.Takeovers { return l.Notified(t.Host, in, now) })
 	if err != nil {

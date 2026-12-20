@@ -68,6 +68,10 @@ var publicRoutes = map[string]string{
 	"POST /datadog/webhook/{dock}": "Datadog docks: checks that dock's secret (X-Seaport-Token or bearer) in constant time; unknown dock and wrong secret are the same 404",
 	"POST /notion/webhook/{dock}":  "Notion's webhook subscription: the one-time verification request only stores its token as pending (an admin confirms it, so a token someone else posts verifies nothing); events need the HMAC signature (X-Notion-Signature) with the confirmed token, in constant time",
 	"POST /github/actions/{dock}":  "GitHub Actions: checks the job's OIDC token (GitHub's signature, audience = this port) and that the dock's App is installed on its repository",
+	"POST /takeover/session":       "a takeover link's open: checks the link's one-time token (256 bits, sha256 in the database, unexpired, never opened, its takeover open) and trades it for the takeover cookie; cross-origin protected",
+	"GET /takeover/session":        "the takeover a link's cookie reaches (its secret's hash, the takeover still open, within agent.LinkSessionTTL); nothing else",
+	"GET /takeover/browser":        "the browser viewer of the one agent whose open takeover the link's cookie reaches (same checks as GET /takeover/session, same-origin WebSocket)",
+	"POST /takeover/done":          "Listo of the one takeover the link's cookie reaches (same checks as GET /takeover/session); cross-origin protected",
 }
 
 // routeCall is one route registration found in the source: a net/http

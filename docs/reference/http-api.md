@@ -145,6 +145,32 @@ Session state:
 
 A signed-out browser gets `{"authenticated": false, "permissions": []}`. Fields that are empty are left out.
 
+Takeover links: the routes a person reaches from a [takeover's one-time link](../guides/hosting/browser.md#a-link-in-the-notice) (the profile's `browser_link`), with no Seaport session. The link's token opens once and is traded for the `seaport_takeover` cookie (HttpOnly, `SameSite=Strict`, path `/takeover`, `Secure` when `SEAPORT_PUBLIC_URL` is https), which reaches that one takeover only, while it is open and at most an hour after the link was opened.
+
+| Method | Path | Response |
+| :--- | :--- | :--- |
+| `POST` | `/takeover/session` | Body `{"token":"…"}` (the link's fragment). `200` the takeover (below) and sets the cookie. `409` when the link was opened already, `404` when it expired, its takeover ended or it doesn't exist, `400` for a malformed token. Not rate-limited (a token is 256 random bits). Cross-origin requests are `403`. |
+| `GET` | `/takeover/session` | `200` the takeover the cookie reaches; `401` without the cookie, `404` once the takeover ended or the session expired. |
+| `GET` | `/takeover/browser` | WebSocket: the agent's browser viewer, as `GET /api/v1/agents/{id}/hosting/slots/{slot}/browser` but limited to what the takeover page uses: other CDP methods, parameters, scripts and non-web URLs are answered with a CDP error and never reach the browser; on the agent's lowest running slot or `?slot=N` (one of `slots`). Same-origin only. Closed when the takeover ends. Same errors as `GET /takeover/session`; `422` when no slot runs, `400` for a `slot` that isn't running, `403` from another origin. |
+| `POST` | `/takeover/done` | Listo: ends the takeover (as `DELETE /api/v1/agents/{id}/takeovers/{host}`, by `enlace`), wakes the agent and clears the cookie. `204`. Cross-origin requests are `403`. |
+
+The takeover:
+
+```json
+{
+  "agent": "ventas",
+  "host": "app.example.com",
+  "kind": "login",
+  "note": "export the monthly report",
+  "by": "agent",
+  "asked_at": "2025-01-22T10:00:00Z",
+  "expires_at": "2025-01-22T11:00:00Z",
+  "slots": [1]
+}
+```
+
+`by` is `agent` or `detector`; `path` (the page's path, the detector's) and `note` are left out when empty; `slots` are the agent's running slots.
+
 Admin route, not public:
 
 | Method | Path | Permission | Response |

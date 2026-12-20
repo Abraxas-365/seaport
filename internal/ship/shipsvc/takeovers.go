@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Abraxas-365/seaport/internal/agent"
+	"github.com/Abraxas-365/seaport/internal/conversation"
 	"github.com/Abraxas-365/seaport/internal/errx"
 	"github.com/Abraxas-365/seaport/internal/identity"
 	"github.com/Abraxas-365/seaport/internal/ship"
@@ -32,20 +33,25 @@ var _ agent.Assistant = Takeovers{}
 // link a conversation of another dock, which is the agent's call, not
 // ours). The agent signs both (Agent set), so an agent off every dock
 // tells nobody.
-func (t Takeovers) Notify(ctx context.Context, org identity.OrganizationID, a agent.Agent, tk agent.Takeover, where string) (identity.ConversationID, error) {
-	txt := t.notice(a, tk)
+//
+// A link (agent.Link) goes in the notice only when the port has a public
+// URL and the conversation is one-to-one (direct or self), or a group with
+// link.Groups. At a destination the conversation's kind is known only
+// once it is open, so the link follows in a second message there.
+func (t Takeovers) Notify(ctx context.Context, org identity.OrganizationID, a agent.Agent, tk agent.Takeover, where string, link agent.Link) (agent.Notice, error) {
 	if where == agent.AssistConversation {
 		if tk.Conversation == nil {
-			return identity.ConversationID{}, errx.Business("the takeover names no conversation")
+			return agent.Notice{}, errx.Business("the takeover names no conversation")
 		}
-		out, err := t.s.Send(ctx, org, ship.Outbound{Conversation: *tk.Conversation, Text: txt, Agent: &a.ID})
+		linked := t.linkable(ctx, org, *tk.Conversation, link)
+		out, err := t.s.Send(ctx, org, ship.Outbound{Conversation: *tk.Conversation, Text: t.notice(a, tk, linked, link), Agent: &a.ID, Conceal: concealed(linked, link)})
 		if err != nil {
-			return identity.ConversationID{}, err
+			return agent.Notice{}, err
 		}
-		return out.Conversation, nil
+		return agent.Notice{Conversation: out.Conversation, Linked: linked}, nil
 	}
 	if t.s.docks == nil {
-		return identity.ConversationID{}, errx.Business("this port has no destinations")
+		return agent.Notice{}, errx.Business("this port has no destinations")
 	}
 	for _, d := range a.Docks {
 		dest, err := t.s.docks.Destination(ctx, org, d.Dock, where)
@@ -53,9 +59,9 @@ func (t Takeovers) Notify(ctx context.Context, org identity.OrganizationID, a ag
 			if errx.IsType(err, errx.TypeNotFound) {
 				continue
 			}
-			return identity.ConversationID{}, errx.Wrap(err, "find destination", errx.TypeInternal)
+			return agent.Notice{}, errx.Wrap(err, "find destination", errx.TypeInternal)
 		}
-		open := ship.Open{Dock: d.Dock, Destination: dest.Name, Text: txt, Agent: &a.ID}
+		open := ship.Open{Dock: d.Dock, Destination: dest.Name, Text: t.notice(a, tk, false, agent.Link{}), Agent: &a.ID}
 		if tk.Conversation != nil {
 			if conv, err := t.s.convs.Find(ctx, org, *tk.Conversation); err == nil && conv.Dock == d.Dock {
 				open.ThreadOf = conv.ID
@@ -63,16 +69,67 @@ func (t Takeovers) Notify(ctx context.Context, org identity.OrganizationID, a ag
 		}
 		out, err := t.s.Open(ctx, org, open)
 		if err != nil {
-			return identity.ConversationID{}, err
+			return agent.Notice{}, err
 		}
-		return out.Conversation, nil
+		n := agent.Notice{Conversation: out.Conversation}
+		if t.linkable(ctx, org, out.Conversation, link) {
+			// The notice is out: a link that can't follow it leaves the
+			// web app's way (already in the notice) and is dropped.
+			if _, err := t.s.Send(ctx, org, ship.Outbound{Conversation: out.Conversation, Text: linkText(t.s.publicURL, link), Agent: &a.ID, Conceal: link.Token}); err != nil {
+				slog.Warn("send takeover link", "agent", a.Name, "host", tk.Host, "err", err)
+			} else {
+				n.Linked = true
+			}
+		}
+		return n, nil
 	}
-	return identity.ConversationID{}, errx.NotFound("destination " + strconv.Quote(where) + " is on none of the agent's docks")
+	return agent.Notice{}, errx.NotFound("destination " + strconv.Quote(where) + " is on none of the agent's docks")
+}
+
+// linkable says whether the link may go to conv: there is one, the port
+// has a public URL, and the conversation is one-to-one (or a group and
+// the profile allows groups).
+func (t Takeovers) linkable(ctx context.Context, org identity.OrganizationID, conv identity.ConversationID, link agent.Link) bool {
+	if link.Token == "" || t.s.publicURL == "" {
+		return false
+	}
+	c, err := t.s.convs.Find(ctx, org, conv)
+	if err != nil {
+		return false
+	}
+	return c.Kind == conversation.KindDirect || c.Kind == conversation.KindSelf || (c.Kind == conversation.KindGroup && link.Groups)
+}
+
+// Opened tells the conversation the notice went to that its link was
+// opened: whoever asked sees it, so a link someone else got to first
+// doesn't pass unnoticed.
+func (t Takeovers) Opened(ctx context.Context, org identity.OrganizationID, a agent.Agent, tk agent.Takeover, in identity.ConversationID) error {
+	_, err := t.s.Send(ctx, org, ship.Outbound{Conversation: in, Agent: &a.ID,
+		Text: fmt.Sprintf("Alguien abrió el enlace al navegador del agente *%s* (%s). No se puede volver a abrir; si no fuiste tú, avisa a quien administre Seaport.", a.Name, tk.Host)})
+	return err
+}
+
+// concealed: a link's token stays out of the stored notice, so people
+// who read the conversation in the web app, and the agent through its
+// history, never get a link meant for the chat.
+func concealed(linked bool, link agent.Link) string {
+	if !linked {
+		return ""
+	}
+	return link.Token
+}
+
+// linkText is the link's line: the token goes in the fragment, which
+// link previews (WhatsApp, Slack, iMessage) never fetch, so a preview
+// can't spend a link that opens once.
+func linkText(publicURL string, link agent.Link) string {
+	return fmt.Sprintf("Ábrelo desde aquí, sin iniciar sesión (una sola vez, hasta las %s UTC): %s/takeover#%s",
+		link.Expires.UTC().Format("15:04"), publicURL, link.Token)
 }
 
 // notice is what people read. Spanish, like the approval card: the
 // reader is a person on the channel.
-func (t Takeovers) notice(a agent.Agent, tk agent.Takeover) string {
+func (t Takeovers) notice(a agent.Agent, tk agent.Takeover, linked bool, link agent.Link) string {
 	var b strings.Builder
 	if tk.Asker() == agent.TakeoverByDetector {
 		fmt.Fprintf(&b, "Seaport detectó que el navegador del agente *%s* necesita que una persona %s en %s%s.", a.Name, takeoverAction(tk), tk.Host, tk.Path)
@@ -84,7 +141,9 @@ func (t Takeovers) notice(a agent.Agent, tk agent.Takeover) string {
 	if tk.Note != "" && tk.Asker() != agent.TakeoverByDetector {
 		fmt.Fprintf(&b, " Qué hacía: %s.", strings.TrimRight(tk.Note, "."))
 	}
-	if t.s.publicURL != "" {
+	if linked {
+		fmt.Fprintf(&b, "\n\n%s\nCuando termines, pulsa Listo.", linkText(t.s.publicURL, link))
+	} else if t.s.publicURL != "" {
 		fmt.Fprintf(&b, "\n\nAbre su navegador: %s/agents/%s#navegador\nCuando termines, pulsa Listo.", t.s.publicURL, a.ID)
 	} else {
 		b.WriteString("\n\nAbre su navegador en la app web (Agentes → el agente → Navegador). Cuando termines, pulsa Listo.")

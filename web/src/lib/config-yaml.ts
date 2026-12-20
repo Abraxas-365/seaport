@@ -20,6 +20,7 @@ export function configYaml(c: ProfileInput): string {
     effort: c.effort,
     browser: c.browser,
     browser_assist: c.browser_assist,
+    browser_link: c.browser_link,
     browser_detect: c.browser_detect,
     browser_ignore_hosts: c.browser_ignore_hosts,
     alarms: c.alarms,

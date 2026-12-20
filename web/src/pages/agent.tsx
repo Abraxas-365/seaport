@@ -112,6 +112,7 @@ function inputOf(p: AgentProfile): ProfileInput {
     effort: p.effort,
     browser: p.browser,
     browser_assist: p.browser_assist ?? "",
+    browser_link: p.browser_link ?? "",
     browser_detect: p.browser_detect ?? false,
     browser_ignore_hosts: p.browser_ignore_hosts ?? [],
     alarms: p.alarms ?? false,
@@ -824,7 +825,7 @@ function ProfileFields({
                       ? { machine: { ...p.machine, browser: { engine: "chromium" as const } } }
                       : {}),
                   }
-                : { browser_assist: "", browser_detect: false, browser_ignore_hosts: [] }),
+                : { browser_assist: "", browser_link: "", browser_detect: false, browser_ignore_hosts: [] }),
             })
           }
         />
@@ -871,12 +872,44 @@ function ProfileFields({
       {p.browser && (
         <Field>
           <FieldLabel htmlFor="profile-browser-assist">Avisar a una persona</FieldLabel>
-          <AssistSelect value={p.browser_assist} docks={docks} readOnly={readOnly} onChange={(browser_assist) => set({ browser_assist })} />
+          <AssistSelect
+            value={p.browser_assist}
+            docks={docks}
+            readOnly={readOnly}
+            // The link goes in the notice: no notice, no link.
+            onChange={(browser_assist) => set({ browser_assist, ...(browser_assist ? {} : { browser_link: "" }) })}
+          />
           <FieldDescription>
             Cuando el agente pide que alguien tome el control (<Mono>ask_takeover</Mono>) o el detector encuentra una
             página que lo necesita, Seaport lo anuncia con un enlace a su navegador: a nadie (el aviso queda solo en
             esta página), en la conversación que el agente trabaja, o en un destino de uno de sus muelles, donde abre
             una conversación. Al pulsar Listo, el agente recibe un mensaje de sistema en el mismo sitio y sigue.
+          </FieldDescription>
+        </Field>
+      )}
+
+      {p.browser && p.browser_assist && (
+        <Field>
+          <FieldLabel htmlFor="profile-browser-link">Enlace de un solo uso en el aviso</FieldLabel>
+          <Select
+            value={p.browser_link || "__none"}
+            onValueChange={(v) => set({ browser_link: v === "__none" ? "" : v })}
+            disabled={readOnly}
+          >
+            <SelectTrigger id="profile-browser-link" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none">No: el aviso enlaza a la app web</SelectItem>
+              <SelectItem value="direct">Solo en chats uno a uno</SelectItem>
+              <SelectItem value="always">También en grupos</SelectItem>
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            El aviso lleva un enlace que abre solo el navegador del agente, desde el móvil y sin iniciar sesión en
+            Seaport. Sirve una vez y caduca a los pocos minutos; quien lo abre puede usar el navegador y pulsar Listo
+            mientras dure el takeover, nada más, y la conversación ve que se abrió. En un grupo, cualquiera que lo vea
+            puede abrirlo primero.
           </FieldDescription>
         </Field>
       )}

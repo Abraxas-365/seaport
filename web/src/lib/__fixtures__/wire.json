@@ -127,6 +127,7 @@
       "browser_assist": "conversation",
       "browser_detect": false,
       "browser_ignore_hosts": [],
+      "browser_link": "",
       "created_at": "2030-01-02T03:01:00Z",
       "created_by": "admin",
       "effort": "high",
@@ -811,6 +812,18 @@
         "offset": 0,
         "total": 2
       }
+    },
+    "takeover_view": {
+      "agent": "support-bot",
+      "asked_at": "2030-01-02T03:00:00Z",
+      "by": "agent",
+      "expires_at": "2030-01-02T03:01:00Z",
+      "host": "app.example.com",
+      "kind": "login",
+      "note": "read the dashboard",
+      "slots": [
+        1
+      ]
     },
     "turns": {
       "items": [

@@ -159,9 +159,9 @@ func (r *Repository) Clone(ctx context.Context, org identity.OrganizationID, sou
 	if src.Version > 0 {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO agent_profiles
 			(organization_id, agent_id, version, instructions, skills, mcp_servers, approve, model, effort, browser, browser_assist, browser_detect, browser_ignore_hosts,
-			 harness, machine, machine_digest, machine_secrets, home, created_by, alarms)
+			 harness, machine, machine_digest, machine_secrets, home, created_by, alarms, browser_link)
 			SELECT organization_id, $3, 1, instructions, skills, mcp_servers, approve, model, effort, browser, browser_assist, browser_detect, browser_ignore_hosts,
-			 harness, machine, machine_digest, machine_secrets, home, $5, alarms
+			 harness, machine, machine_digest, machine_secrets, home, $5, alarms, browser_link
 			FROM agent_profiles WHERE organization_id = $1 AND agent_id = $2 AND version = $4`,
 			org, source, id, src.Version, in.CreatedBy); err != nil {
 			return a, pgerr.MapWith(err, "copy profile", profileMessages)
@@ -301,9 +301,19 @@ func (r *Repository) SetTakeovers(ctx context.Context, org identity.Organization
 		WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE`, org, id); err != nil {
 		return a, pgerr.MapWith(err, "lock agent", messages)
 	}
+	next := change(agent.Takeovers(current))
 	if err := tx.GetContext(ctx, &a, `UPDATE agents SET takeovers = $3, updated_at = now()
-		WHERE organization_id = $1 AND id = $2 RETURNING `+columns, org, id, takeovers(change(agent.Takeovers(current)))); err != nil {
+		WHERE organization_id = $1 AND id = $2 RETURNING `+columns, org, id, takeovers(next)); err != nil {
 		return a, pgerr.MapWith(err, "set takeovers", messages)
+	}
+	// A host no longer listed takes its link (and the link's session) along.
+	hosts := make([]string, 0, len(next))
+	for _, t := range next {
+		hosts = append(hosts, t.Host)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM takeover_links
+		WHERE organization_id = $1 AND agent_id = $2 AND NOT (host = ANY($3::text[]))`, org, id, hosts); err != nil {
+		return a, pgerr.Map(err, "drop ended takeover links")
 	}
 	if err := tx.Commit(); err != nil {
 		return a, pgerr.Map(err, "commit takeovers")

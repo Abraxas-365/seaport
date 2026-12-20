@@ -128,7 +128,7 @@ export type TakeoverKind = "login" | "captcha" | "2fa" | "other"
  * TakeoverState is what happened to a takeover (TakeoverEvent.State): asked,
  * or one of the ends (the TakeoverEnd values, through TakeoverEnd.State).
  */
-export type TakeoverState = "asked" | "done" | "expired"
+export type TakeoverState = "asked" | "done" | "expired" | "opened"
 
 export type ToolStatus = "pending" | "in_progress" | "completed" | "failed"
 
@@ -258,6 +258,14 @@ export interface AgentProfile {
    * person ends it from the web, the agent is woken in the same place.
    */
   browser_assist: string
+  /**
+   * BrowserLink puts a one-time link in the takeover's notice (a person
+   * opens the agent's browser from their phone without signing in to
+   * Seaport): "" never (the notice links the web app), LinkDirect only
+   * when the notice goes to a one-to-one chat, LinkAlways in groups too
+   * (anyone in the group could open it first). Needs BrowserAssist.
+   */
+  browser_link: string
   /**
    * BrowserDetect: the connector watches the browser's pages and asks
    * for a takeover itself when one needs a sign-in, a captcha or a code
@@ -1538,6 +1546,31 @@ export interface TakeoverEvent {
   state: TakeoverState
   /** EndedBy names the person who ended it (TakeoverStateDone only). */
   ended_by?: string
+}
+
+/**
+ * TakeoverView is what a takeover link's page shows (GET and POST
+ * /takeover/session): who asks, what for, until when, and the agent's
+ * running slots, whose browser it may open. No conversation, no
+ * organization.
+ */
+export interface TakeoverView {
+  /** Agent is the agent's name. */
+  agent: string
+  host: string
+  kind: TakeoverKind
+  note?: string
+  by: TakeoverBy
+  /** Path is the page's path (the detector's). */
+  path?: string
+  asked_at: string
+  /** ExpiresAt is when the link's session ends at the latest. */
+  expires_at: string
+  /**
+   * Slots are the agent's running slots (the viewer opens the first
+   * unless the page names another).
+   */
+  slots: number[]
 }
 
 /** TeamMember is one agent of a dock's team. */

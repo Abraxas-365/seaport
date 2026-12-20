@@ -146,6 +146,7 @@ func Spec() wire.Spec {
 			"SlotLogin":        of[hosting.Login](),
 			"SlotAccount":      of[hosting.Account](),
 			"SlotBrowserEvent": of[hosting.BrowserEvent](),
+			"TakeoverView":     of[hosting.TakeoverView](),
 			"Home":             of[hosting.Home](),
 			"HomeFile":         of[hosting.HomeFile](),
 			"HomeRules":        of[hosting.HomeRules](),

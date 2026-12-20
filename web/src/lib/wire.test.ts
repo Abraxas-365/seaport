@@ -20,6 +20,7 @@ import type {
   Dock,
   EventMap,
   Hosted,
+  TakeoverView,
   InboxItem,
   Invitation,
   IssuedMemberApiKey,
@@ -100,6 +101,7 @@ export type ApiMatches = AllTrue<{
   config: Matches<Api["config"], AgentProfile>
   build: Matches<Api["build"], Build>
   hosted: Matches<Api["hosted"], Hosted>
+  takeover_view: Matches<Api["takeover_view"], TakeoverView>
   vault: Matches<Api["vault"], Vault>
   vaults: Matches<Api["vaults"], Paginated<Vault>>
   vault_detail: Matches<Api["vault_detail"], VaultDetail>
