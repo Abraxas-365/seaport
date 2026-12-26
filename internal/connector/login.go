@@ -4,16 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Abraxas-365/seaport/internal/errx"
 	"github.com/Abraxas-365/seaport/internal/hosting"
+	acp "github.com/coder/acp-go-sdk"
 )
 
 // Subscription sign-in inside a hosted slot (experimental): the port runs
@@ -24,6 +27,88 @@ import (
 // signedInMark is touched in the state volume by a successful sign-in;
 // agent-run watches it to restart the harness signed in.
 const signedInMark = "connector/signed-in"
+
+// signedOutMark is written in the state volume when the harness said its
+// subscription sign-in is gone (a revoked or expired refresh token): the
+// harness's own status still reads its stored tokens as usable, so until
+// a newer sign-in mark the account reads as signed out.
+const signedOutMark = "connector/signed-out"
+
+// lostSignInLines are what the harnesses answer a failed turn with when
+// their subscription sign-in is gone (rness: Anthropic's revoked/expired
+// refresh token, or no credential at all; Claude Code: its expired
+// session). rness names another provider's with `--provider`, so these
+// are Anthropic's only.
+var lostSignInLines = []string{
+	"refresh token revoked or already used: run `rness auth login` (",
+	"no credentials: run `rness auth login` or set ANTHROPIC_API_KEY",
+	"Please run /login",
+	"OAuth token has expired",
+}
+
+// lostSignInText reports whether s (a turn's error) says the harness's
+// sign-in is gone.
+func lostSignInText(s string) bool {
+	for _, l := range lostSignInLines {
+		if strings.Contains(s, l) {
+			return true
+		}
+	}
+	return false
+}
+
+// lostSignIn reports whether a failed turn's error says the harness's
+// sign-in is gone: its text, or ACP's auth_required.
+func lostSignIn(err error) bool {
+	var re *acp.RequestError
+	if errors.As(err, &re) && re.Code == acp.NewAuthRequired(nil).Code {
+		return true
+	}
+	return lostSignInText(err.Error())
+}
+
+// markSignedOut records that the harness's sign-in is gone.
+func markSignedOut(cfg HostedConfig) error {
+	p := filepath.Join(cfg.State, signedOutMark)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return errx.Wrap(err, "mark the lost sign-in", errx.TypeInternal)
+	}
+	if err := os.WriteFile(p, []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
+		return errx.Wrap(err, "mark the lost sign-in", errx.TypeInternal)
+	}
+	return nil
+}
+
+// signInGone: the sign-in was lost after the last sign-in from Seaport.
+func signInGone(cfg HostedConfig) bool {
+	fi, err := os.Stat(filepath.Join(cfg.State, signedOutMark))
+	return err == nil && fi.ModTime().After(markTime(cfg))
+}
+
+// signInLost is Config.SignInLost of a hosted slot: it marks the sign-in
+// lost and asks the harness's account again, which then reads signed out
+// unless another credential signs it in (an env secret: then the mark is
+// dropped and the slot keeps working). A harness started before the
+// latest sign-in from Seaport still runs with the old tokens (the reload
+// restarts it): its failures say nothing about the new sign-in.
+func signInLost(cfg HostedConfig) func(context.Context, time.Time) bool {
+	return func(ctx context.Context, started time.Time) bool {
+		if markTime(cfg).After(started) {
+			return false
+		}
+		if err := markSignedOut(cfg); err != nil {
+			slog.Error("the agent lost its sign-in, but it could not be recorded", "err", err)
+			return false
+		}
+		acc, err := harnessAccount(ctx, cfg, kitEnv(ctx, cfg))
+		if err != nil || acc.LoggedIn {
+			_ = os.Remove(filepath.Join(cfg.State, signedOutMark))
+			return false
+		}
+		slog.Warn("the agent's subscription sign-in is gone (revoked or expired): stopping work until it is signed in again from Seaport (Conectar cuenta, or `seaport agents login`)")
+		return true
+	}
+}
 
 // Login runs the harness's own sign-in with this process's stdin and
 // stdout (the port relays them) and marks a success for agent-run.
@@ -122,15 +207,24 @@ func kitEnv(ctx context.Context, cfg HostedConfig) []string {
 
 // harnessAccount asks the harness how it is signed in (with env, the
 // harness's environment). A harness Seaport can't sign in answers
-// Supported false.
+// Supported false. A subscription sign-in the harness lost since the last
+// sign-in from Seaport (signInGone) reads as signed out: the harness's
+// own status still counts its stored tokens.
 func harnessAccount(ctx context.Context, cfg HostedConfig, env []string) (hosting.Account, error) {
+	var acc hosting.Account
+	var err error
 	switch cfg.Harness {
 	case hosting.HarnessClaudeCode:
-		return claudeAccount(ctx, env)
+		acc, err = claudeAccount(ctx, env)
 	case hosting.HarnessRness:
-		return rnessAccount(ctx, env)
+		acc, err = rnessAccount(ctx, env)
+	default:
+		return hosting.Account{Method: "none"}, nil
 	}
-	return hosting.Account{Method: "none"}, nil
+	if err == nil && acc.LoggedIn && acc.Method == "claude.ai" && signInGone(cfg) {
+		acc = hosting.Account{Supported: true, Method: "none"}
+	}
+	return acc, err
 }
 
 func claudeAccount(ctx context.Context, env []string) (hosting.Account, error) {

@@ -289,6 +289,8 @@ Resources apply to each slot, not to the agent:
 
 For something else, give `cpus` (0.25 to 64) and `memory_mb` (256 to 262144) instead of `size`. Don't combine them. Both are capped by `SEAPORT_HOST_MAX_CPUS` and `SEAPORT_HOST_MAX_MEMORY_MB`, and the port runs at most `SEAPORT_MAX_SLOTS` slots per organization.
 
+The memory limit covers everything in the slot: the harness, the browser and the tools the agent runs. If the harness goes over it, the system kills it and the slot starts it again, resuming its sessions (see [the connector](../connector.md#run-it)); the turn it was running comes back with the next delivery. Repeated restarts in the slot's log (`the agent process exited; starting it again`) mean the slot needs a bigger size.
+
 ## Next
 
 - [Network](network.md): the model gateway and the egress proxy.

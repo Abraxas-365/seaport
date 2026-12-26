@@ -7,12 +7,14 @@ package connector
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -601,6 +603,83 @@ func TestRunReloadRestartsTheHarness(t *testing.T) {
 	runUntil(t, cfg, "the second connection", func() bool { return len(p.seen(crew.FrameHello)) == 2 })
 	if len(acptest.Of(acptest.ReadLog(log), "start")) != 2 {
 		t.Fatal("the harness was not restarted")
+	}
+}
+
+// A harness that dies mid-turn (killed for memory, say) is started again:
+// the connection ends (the port releases its work) and the next one, with
+// a new harness, answers.
+func TestRunRestartsAHarnessThatDied(t *testing.T) {
+	cfg, log := echoConfig(t, "")
+	crash, after := deliveryOf("crash: now"), deliveryOf("still there?")
+	var p *fakePort
+	p = newFakePort(t, func(write func(crew.Frame), read func() (crew.Frame, bool)) {
+		p.mu.Lock()
+		first := p.hellos == 1
+		p.mu.Unlock()
+		if first {
+			write(crew.Frame{Type: crew.FrameDelivery, Delivery: &crash})
+		} else {
+			write(crew.Frame{Type: crew.FrameDelivery, Delivery: &after})
+		}
+		for {
+			if _, ok := read(); !ok {
+				return
+			}
+		}
+	})
+	cfg.Server = p.srv.URL
+	runUntil(t, cfg, "the answer of the new harness", func() bool {
+		for _, r := range p.seen(crew.FrameReply) {
+			if r.Text == "echo: still there?" {
+				return true
+			}
+		}
+		return false
+	})
+	if n := len(acptest.Of(acptest.ReadLog(log), "start")); n != 2 {
+		t.Fatalf("harness starts: %d", n)
+	}
+	if h := p.seen(crew.FrameHello); len(h) != 2 {
+		t.Fatalf("hellos: %d", len(h))
+	}
+}
+
+// A turn that fails because the harness lost its sign-in asks SignInLost:
+// when it confirms, Run stops taking work and ends with ErrSignedOut (the
+// delivery goes back to the port); when it doesn't, the turn is released
+// and the connector goes on.
+func TestRunStopsWhenTheSignInIsLost(t *testing.T) {
+	for _, lost := range []bool{true, false} {
+		cfg, _ := echoConfig(t, "")
+		d := deliveryOf("signout: hi")
+		p := newFakePort(t, func(write func(crew.Frame), read func() (crew.Frame, bool)) {
+			write(crew.Frame{Type: crew.FrameDelivery, Delivery: &d})
+			for {
+				if _, ok := read(); !ok {
+					return
+				}
+			}
+		})
+		cfg.Server = p.srv.URL
+		var asked atomic.Int32
+		cfg.SignInLost = func(context.Context, time.Time) bool { asked.Add(1); return lost }
+		if !lost {
+			runUntil(t, cfg, "the release", func() bool { return len(p.seen(crew.FrameRelease)) == 1 })
+			if asked.Load() == 0 {
+				t.Fatal("SignInLost was not asked")
+			}
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := Run(ctx, cfg)
+		cancel()
+		if !errors.Is(err, ErrSignedOut) {
+			t.Fatalf("Run: %v", err)
+		}
+		if r := p.seen(crew.FrameReply); len(r) != 0 {
+			t.Fatalf("a reply was sent: %+v", r)
+		}
 	}
 }
 

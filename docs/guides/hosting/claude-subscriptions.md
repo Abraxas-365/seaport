@@ -58,6 +58,15 @@ pm-1: signed in (claude.ai, max)
 
 Once signed in, the slot's harness restarts with the account when it is idle.
 
+### When the sign-in expires
+
+Anthropic can end a sign-in: a revoked session, or a refresh token that expired after a long time without use. The harness's turns then fail with its own message (rness: "refresh token revoked or already used"; Claude Code: "Please run /login"). When the slot sees one, it:
+
+1. Checks the account again. A key in its environment (the `-env` secret below) keeps it working.
+2. Otherwise stops taking messages. The work it had goes back to the port, so the messages wait instead of failing every few seconds.
+3. Reports the slot as signed out: **Sin cuenta** in the web app, `not signed in` in `seaport agents account`.
+4. Waits for a new sign-in, as on a first start. Sign it in again from **Conectar cuenta** or `seaport agents login`; the slot then answers the messages that waited.
+
 ## What is stored where
 
 - The tokens live in the slot's state volume, in the harness's own files (Claude Code's `~/.claude`, rness's `~/.rness/credentials.json`). The harness keeps and refreshes them there.
