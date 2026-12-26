@@ -10,6 +10,8 @@ import {
   FileCode2,
   History,
   KeyRound,
+  MessagesSquare,
+  PackagePlus,
   Pencil,
   Plug,
   Plus,
@@ -54,7 +56,7 @@ import {
   newMachine,
 } from "@/lib/machine"
 import { Perm } from "@/lib/permissions.gen"
-import type { Agent, AgentProfile, Approve, Harness, LibraryAgent, Machine, McpServer, ProfileInput, Skill } from "@/lib/types"
+import type { Agent, AgentProfile, Approve, Harness, LibraryAgent, Machine, McpServer, PackageRequests, ProfileInput, Skill } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -85,8 +87,10 @@ import {
   SegmentedChoice,
   StatusBadge,
   VaultsCard,
+  ChoiceCards,
   type ChoiceOption,
 } from "@/components/seaport"
+import { LastPackages, PackageRequestItem, useCurrentPackages } from "./package-requests"
 import { BrowserCard, SlotAccounts, UsageCard, WhereTab, hasBrowserTab } from "@/pages/agent-hosting"
 import { ConfigSection, MachineSections, ModelAccess, type SecretsCtx } from "@/pages/agent-machine"
 
@@ -98,6 +102,24 @@ const approveOptions: ChoiceOption<"connector" | "allow" | "reject">[] = [
   { value: "connector", label: "Lo decide el conector", description: "Su flag -approve (rechaza por defecto)" },
   { value: "reject", label: "Rechazar", tone: "danger" },
   { value: "allow", label: "Permitir", tone: "success" },
+]
+
+const packageOptions: ChoiceOption<"no" | Exclude<PackageRequests, "">>[] = [
+  { value: "no", label: "No", icon: X, description: "Trabaja con lo que ya tiene instalado." },
+  {
+    value: "platform",
+    label: "Sí, apruebo en la plataforma",
+    icon: ShieldCheck,
+    tone: "brand",
+    description: "Decide alguien con permiso para editar agentes, en Aduana, en la conversación o en esta página.",
+  },
+  {
+    value: "conversation",
+    label: "Sí, también en el mismo chat",
+    icon: MessagesSquare,
+    tone: "warning",
+    description: "La pregunta sale también en el chat donde trabaja. Cualquiera en el chat podrá aprobar.",
+  },
 ]
 
 const empty = emptyConfig
@@ -116,6 +138,7 @@ function inputOf(p: AgentProfile): ProfileInput {
     browser_detect: p.browser_detect ?? false,
     browser_ignore_hosts: p.browser_ignore_hosts ?? [],
     alarms: p.alarms ?? false,
+    package_requests: p.package_requests ?? "",
     harness: p.harness ?? "",
     machine: p.machine ? fullMachine(p.machine) : null,
   }
@@ -168,6 +191,7 @@ function AgentDetail({ agent }: { agent: LibraryAgent }) {
   const outdated = conns?.filter((c) => c.outdated).length ?? 0
   const p = profile.data
   const browserTab = hasBrowserTab(agent, p) || tab === "navegador"
+  const packages = useCurrentPackages({ agent: agent.id })
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
       <div className="border-b px-6 pt-5">
@@ -210,7 +234,16 @@ function AgentDetail({ agent }: { agent: LibraryAgent }) {
         </Tabs>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
-        <div className="mx-auto max-w-4xl p-6">
+        <div className="mx-auto w-full max-w-4xl p-6">
+          {packages.length > 0 ? (
+            <Card className="mb-6 gap-0 divide-y py-0">
+              {packages.map((r) => (
+                <PackageRequestItem key={r.id} request={r} />
+              ))}
+            </Card>
+          ) : (
+            tab === "resumen" && <LastPackages agent={agent.id} className="mb-6" />
+          )}
           <TabsContent value="resumen" className="space-y-6">
             <Connections agent={agent} conns={conns} outdated={outdated} hosted={!!hosted.data} />
             <UsageCard agent={agent} />
@@ -544,6 +577,7 @@ function ConfigEditor({ agent, write, hosted }: { agent: LibraryAgent; write: bo
               docks={agent.docks.map((d) => d.dock_id)}
               readOnly={readOnly}
               set={set}
+              hosted={hosted}
             />
             {shown.machine && shown.harness && (
               <MachineSections
@@ -716,12 +750,14 @@ function ProfileFields({
   docks,
   readOnly,
   set,
+  hosted,
 }: {
   profile: ProfileInput
   /** The agent's docks: where browser_assist's destinations come from. */
   docks: string[]
   readOnly: boolean
   set: (patch: Partial<ProfileInput>) => void
+  hosted: boolean
 }) {
   // The ignore list is typed as text and parsed on blur (a half-typed host
   // shouldn't be refused while typing).
@@ -933,6 +969,26 @@ function ProfileFields({
           onCheckedChange={(alarms) => set({ alarms })}
         />
       </Field>
+
+      {(hosted || p.machine || p.package_requests) && (
+        <Field>
+          <FieldLabel>
+            <PackagePlus className="size-4" /> ¿Puede pedir que le instalen programas?
+          </FieldLabel>
+          <ChoiceCards
+            aria-label="¿Puede pedir que le instalen programas?"
+            value={p.package_requests === "" ? "no" : p.package_requests}
+            onChange={(v) => set({ package_requests: v === "no" ? "" : v })}
+            options={packageOptions}
+            disabled={readOnly}
+          />
+          <FieldDescription>
+            Cuando le falta un programa (por ejemplo <Mono>ffmpeg</Mono>), lo pide y espera tu respuesta. Si lo apruebas,
+            se añade a su máquina y el agente se reinicia al terminar lo que está haciendo. El agente nunca instala nada
+            por su cuenta.
+          </FieldDescription>
+        </Field>
+      )}
 
       <SkillsField skills={p.skills} readOnly={readOnly} onChange={(skills) => set({ skills })} />
       <ServersField servers={p.mcp_servers} readOnly={readOnly} onChange={(mcp_servers) => set({ mcp_servers })} />

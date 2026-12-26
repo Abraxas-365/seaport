@@ -483,7 +483,8 @@ func copyTree(from, to string) error {
 // prompt: whether its files outlive this run (the environment's
 // workspace), and whether its working directory is shared with the
 // agent's other conversations (no repos: every thread works in
-// /workspace itself).
+// /workspace itself). It also says the slot has no root, so the agent
+// doesn't spend its turn on apt or sudo.
 func diskNote(persistent, shared bool) string {
 	var b strings.Builder
 	if persistent {
@@ -494,6 +495,7 @@ func diskNote(persistent, shared bool) string {
 	if shared {
 		b.WriteString(" Your working directory is shared with this agent's other conversations.")
 	}
+	b.WriteString(" You have no root here (no apt, no sudo): install tools in your home when they allow it; for a Debian package use the request_packages tool if you have it, else name the package to the person you work for.")
 	return b.String()
 }
 

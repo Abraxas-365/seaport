@@ -31,6 +31,12 @@ describe("ApprovalCard", () => {
     expect(screen.getByText("Opciones: Yes · No")).toBeInTheDocument()
   })
 
+  it("sends who reads a package question to the banner that decides it", () => {
+    render(<ApprovalCard approval={{ ...pending(), kind: "packages" }} />)
+    expect(screen.queryByRole("button")).not.toBeInTheDocument()
+    expect(screen.getByText(/Decídelo arriba, en el aviso de la conversación/)).toBeInTheDocument()
+  })
+
   it("shows the answer and who gave it, with no buttons", () => {
     render(<ApprovalCard approval={apiData<Approval>("approval")} canAnswer />)
     expect(screen.getByText("Respondida")).toBeInTheDocument()

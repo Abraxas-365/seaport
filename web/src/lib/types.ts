@@ -75,6 +75,7 @@ export type ProfileInput = Pick<
   | "browser_detect"
   | "browser_ignore_hosts"
   | "alarms"
+  | "package_requests"
   | "harness"
   | "machine"
 >

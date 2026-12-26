@@ -32,6 +32,7 @@ type Module struct {
 	Resolver httpx.CrewResolver
 	tokens   *crewhttp.Handler
 	mcp      http.Handler
+	deps     crewmcp.Deps
 	kit      crewhttp.Kit
 	media    crewhttp.Attachment
 	reply    crewhttp.Reply
@@ -69,14 +70,22 @@ func (m *Module) Bind(ships interface {
 	vault.Queries
 	vault.Writer
 }, alarms crewmcp.AlarmDeps) {
-	m.mcp = crewmcp.Handler(crewmcp.Deps{Ships: ships, Reads: ships, Conversations: convs, Agents: agents, Takeovers: agents, Docks: docks,
-		Alarms: alarms, Vaults: vaults, VaultWrites: vaults, Version: m.version})
+	m.deps = crewmcp.Deps{Ships: ships, Reads: ships, Conversations: convs, Agents: agents, Takeovers: agents, Docks: docks,
+		Alarms: alarms, Vaults: vaults, VaultWrites: vaults, Version: m.version}
+	m.mcp = crewmcp.Handler(m.deps)
 	m.kit = crewhttp.Kit{Kits: agents, Agents: agents}
 	m.media = crewhttp.Attachment{Ships: ships}
 	m.reply = crewhttp.Reply{Ships: ships}
 	m.approve = crewhttp.Approvals{Ships: ships}
 	m.takeover = crewhttp.Takeovers{Agents: agents, Conversations: convs}
 	m.Hub.Bind(ships, agents)
+}
+
+// BindPackages adds the package requests (hosting is built after the crew,
+// which it uses): call it after Bind, before MCP.
+func (m *Module) BindPackages(packages crewmcp.PackageDeps) {
+	m.deps.Packages = packages
+	m.mcp = crewmcp.Handler(m.deps)
 }
 
 // WS is the /crew/ws handler, MCP the /mcp handler, Kit GET /crew/profile,

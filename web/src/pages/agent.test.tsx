@@ -87,6 +87,16 @@ describe("AgentPage", () => {
     expect(screen.getByText(/OpenAI con clave, desde el YAML/)).toBeInTheDocument()
   })
 
+  it("lets the agent ask for programs only when chosen, warning about the chat", async () => {
+    const { qc, a } = seeded()
+    renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))
+    const ask = screen.getByRole("radiogroup", { name: "¿Puede pedir que le instalen programas?" })
+    expect(within(ask).getByRole("radio", { name: /^No/ })).toBeChecked()
+    expect(within(ask).getByText(/Cualquiera en el chat podrá aprobar/)).toBeInTheDocument()
+    await userEvent.setup().click(within(ask).getByRole("radio", { name: /apruebo en la plataforma/ }))
+    expect(within(ask).getByRole("radio", { name: /apruebo en la plataforma/ })).toBeChecked()
+  })
+
   it("sets the AI access in one place: Claude through an account or a key, other keys stay", async () => {
     const { qc, a } = seeded()
     renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))

@@ -75,6 +75,7 @@ func wireFixtures() map[string]any {
 		doorID   = fixtureID(identity.ParseConversationID, 13)
 		vaultID  = fixtureID(identity.ParseVaultID, 14)
 		entryID  = fixtureID(identity.ParseEntryID, 15)
+		pkgID    = fixtureID(identity.ParsePackageRequestID, 16)
 	)
 
 	dk := dock.Dock{ID: dockID, Channel: dock.ChannelSlack, Name: "Support", Address: "example-workspace",
@@ -109,6 +110,10 @@ func wireFixtures() map[string]any {
 		Text: "Deploy to production?", Options: []string{"Yes", "No"}, Status: ship.ApprovalAnswered,
 		Answer: ptr("Yes"), AnsweredBy: "+34600000001 (Ana Example)", AnsweredShip: &shipID,
 		ExpiresAt: at(30), CreatedAt: at(3), AnsweredAt: ptr(at(4))}
+
+	packages := hosting.PackageRequest{ID: pkgID, Agent: agentID, AgentName: "support-bot", Conversation: convID,
+		Packages: []string{"ffmpeg"}, Reason: "Convert the videos people send.", State: hosting.PackagesPending,
+		Approval: &apprID, ExpiresAt: at(30), CreatedAt: at(3), UpdatedAt: at(3)}
 
 	turn := ship.Turn{Delivery: delivery, Conversation: convID, Agent: agentID, AgentName: "support-bot",
 		Outcome: ship.TurnAcked, StartedAt: at(3), EndedAt: at(4),
@@ -203,6 +208,7 @@ func wireFixtures() map[string]any {
 		hosting.EventSlotsUpdated: hosted,
 		hosting.EventAgentBuild:   build,
 		hosting.EventSlotBrowser:  hosting.BrowserEvent{Agent: agentID, Slot: 1, State: hosting.BrowserOpened, By: "admin"},
+		hosting.EventPackages:     packages,
 		schedule.EventCreated:     sched,
 		schedule.EventUpdated:     sched,
 		schedule.EventDeleted:     sched,
@@ -245,6 +251,9 @@ func wireFixtures() map[string]any {
 		"config":          config,
 		"build":           build,
 		"hosted":          hosted,
+		"package_requests": struct {
+			Items []hosting.PackageRequest `json:"items"`
+		}{[]hosting.PackageRequest{packages}},
 		"takeover_view": hosting.TakeoverView{Agent: libAgent.Name, Host: libAgent.Takeovers[0].Host, Kind: libAgent.Takeovers[0].Kind,
 			Note: libAgent.Takeovers[0].Note, By: agent.TakeoverByAgent, AskedAt: at(0), ExpiresAt: at(1), Slots: []int{1}},
 		"vault":  vlt,

@@ -19,8 +19,8 @@ The catalog lives in [iam/permissions.json](../../iam/permissions.json), the sin
 | `seaport:crew:read` | View connected agents (their state in **Agentes**). Read `crew.changed` events. |
 | `seaport:crew-tokens:read` | View crew tokens (an agent's **Dónde corre** tab). Never their values. |
 | `seaport:crew-tokens:write` | Create and revoke crew tokens. |
-| `seaport:agents:read` | View agents, the docks they work on, their configs (profile, harness and machine) and secret names, and their model usage. View harness homes. Read `agent.updated`, `agent.deleted` and `agent.takeover` events. |
-| `seaport:agents:write` | Create, change and delete agents, assign them to docks, save configs (the profile, harness and machine, including the secrets the machine names), upload harness homes, and set or delete secrets. |
+| `seaport:agents:read` | View agents, the docks they work on, their configs (profile, harness and machine) and secret names, and their model usage. View harness homes and [package requests](../guides/hosting/package-requests.md). Read `agent.updated`, `agent.deleted`, `agent.takeover` and `agent.packages` events. |
+| `seaport:agents:write` | Create, change and delete agents, assign them to docks, save configs (the profile, harness and machine, including the secrets the machine names), upload harness homes, set or delete secrets, and decide package requests. |
 | `seaport:hosting:read` | View builds, the agents the port hosts, their slots and egress denials. Read `agent.build` and `slot.updated` events. |
 | `seaport:hosting:write` | Start builds, host and unhost agents, and start, stop and sign in slots. Read slot logs. |
 | `seaport:schedules:read` | View schedules (prompts posted into conversations at set times) and preview cron expressions. Read `schedule.*` events. |

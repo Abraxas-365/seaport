@@ -51,6 +51,7 @@ func (h *Handler) Register(r httpx.Router) {
 	// Logs: whatever the agent printed (a tool may echo an env secret), so
 	// only who may change where it runs reads them.
 	r.Get("/api/v1/agents/:id/hosting/slots/:slot/logs", httpx.RequireFunc(permission.HostingWrite, h.slotLog))
+	h.registerPackages(r)
 	r.Get("/api/v1/agents/:id/usage", httpx.RequireFunc(permission.AgentsRead, h.usage))
 	// Subscription sign-in (experimental): signing a slot in decides whose
 	// account it spends, so it is hosting:write's, like starting it.

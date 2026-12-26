@@ -26,6 +26,8 @@ type Service struct {
 	// viewers are the browser viewers open in this process.
 	viewers viewers
 	alerts  *alerts
+	// packages wires package requests (BindPackages).
+	packages *packagesCfg
 }
 
 func New(repo hosting.Repository, agents agent.Queries, limits hosting.Limits, events event.Publisher, builder Builder, run Slots, home Homes) (*Service, error) {
@@ -37,7 +39,7 @@ func New(repo hosting.Repository, agents agent.Queries, limits hosting.Limits, e
 		return nil, err
 	}
 	return &Service{repo: repo, agents: agents, limits: limits, events: events, builds: newBuilds(builder),
-		slots: &slots{cfg: run, poke: make(chan struct{}, 1)}, homes: h, alerts: &alerts{}}, nil
+		slots: &slots{cfg: run, poke: make(chan struct{}, 1)}, homes: h, alerts: &alerts{}, packages: &packagesCfg{}}, nil
 }
 
 var (

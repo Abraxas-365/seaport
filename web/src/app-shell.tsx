@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Anchor, Building2, Inbox, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCog, Users, Vault } from "lucide-react"
 
 import { api } from "@/lib/api"
-import { useCan, useCrew, useDocks, useMemberAccess, useSession } from "@/lib/hooks"
+import { useCan, useCrew, useDocks, useMemberAccess, usePackageRequests, useSession } from "@/lib/hooks"
 import { Perm } from "@/lib/permissions.gen"
 import { keys } from "@/lib/query"
 import { useTheme } from "@/components/theme-provider"
@@ -69,13 +69,16 @@ function AppSidebar() {
     queryFn: () => api.inbox({ status: "pending", limit: 1 }),
     enabled: can(Perm.ConversationsRead),
   })
+  const packages = usePackageRequests()
+  // What waits for a decision in Aduana: chats and package requests.
+  const waiting = (pending.data?.page.total ?? 0) + (packages.data?.items.filter((r) => r.state === "pending").length ?? 0)
   const agents = crew.data?.agents ?? []
   const working = agents.reduce((n, a) => n + a.deliveries.length, 0)
 
   // Only what the user's role can open (the server enforces it anyway).
   const allowed = [
     { to: "/inbox", label: "Bandeja", icon: Inbox, badge: undefined as number | undefined, perm: Perm.ConversationsRead },
-    { to: "/customs", label: "Aduana", icon: ShieldCheck, badge: pending.data?.page.total || undefined, perm: Perm.CustomsRead },
+    { to: "/customs", label: "Aduana", icon: ShieldCheck, badge: waiting || undefined, perm: Perm.CustomsRead },
     { to: "/docks", label: "Muelles", icon: Anchor, badge: undefined, perm: Perm.DocksRead },
     { to: "/agents", label: "Agentes", icon: Users, badge: working || undefined, perm: Perm.AgentsRead },
     { to: "/vaults", label: "Bóvedas", icon: Vault, badge: undefined, perm: Perm.VaultsRead },

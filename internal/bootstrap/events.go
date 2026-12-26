@@ -38,6 +38,7 @@ var EventPermissions = map[string]string{
 	hosting.EventSlotsUpdated: permission.HostingRead,
 	hosting.EventAgentBuild:   permission.HostingRead,
 	hosting.EventSlotBrowser:  permission.BrowserUse,
+	hosting.EventPackages:     permission.AgentsRead,
 	schedule.EventCreated:     permission.SchedulesRead,
 	schedule.EventUpdated:     permission.SchedulesRead,
 	schedule.EventDeleted:     permission.SchedulesRead,

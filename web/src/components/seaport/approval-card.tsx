@@ -52,7 +52,12 @@ export function ApprovalCard({
           </Button>
         </div>
       )}
-      {pending && !canAnswer && <p className="text-muted-foreground">Opciones: {approval.options.join(" · ")}</p>}
+      {pending && !canAnswer && (
+        <p className="text-muted-foreground">
+          {approval.kind === "packages" ? "Decídelo arriba, en el aviso de la conversación, o responde en el chat: " : "Opciones: "}
+          {approval.options.join(" · ")}
+        </p>
+      )}
       {approval.status === "answered" && (
         <p className="flex items-center gap-1.5">
           <Check className="size-3.5 text-success" />

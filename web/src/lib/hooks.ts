@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner"
 
 import { api, ApiError } from "./api"
+import { upsertPackageRequest } from "./packages"
 import { Perm, type Permission } from "./permissions.gen"
 import { keys } from "./query"
 import type {
@@ -135,6 +136,43 @@ export function useCancelApproval() {
     mutationFn: (id: string) => api.cancelApproval(id),
     onSuccess: (a) => patchApproval(qc, a),
     onError: fail("No se pudo cancelar la aprobación"),
+  })
+}
+
+/** The agents' package requests (newest first); live through agent.packages. */
+export function usePackageRequests() {
+  const can = useCan()
+  return useQuery({
+    enabled: can(Perm.AgentsRead),
+    queryKey: keys.packages,
+    queryFn: () => api.packageRequests(),
+  })
+}
+
+export function useAnswerPackages() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, install }: { id: string; install: boolean }) => api.answerPackages(id, install),
+    onSuccess: (r) => upsertPackageRequest(qc, r),
+    onError: (err: Error) => {
+      // hostingsvc.decided: the list below brings what they decided.
+      if (/already decided/.test(err.message)) toast.info("Alguien ya respondió este pedido")
+      else if (/request expired/.test(err.message)) toast.info("Este pedido ya venció")
+      else fail("No se pudo responder el pedido")(err)
+      void qc.invalidateQueries({ queryKey: keys.packages })
+    },
+  })
+}
+
+export function useRetryPackages() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.retryPackages(id),
+    onSuccess: (r) => upsertPackageRequest(qc, r),
+    onError: (err: Error) => {
+      fail("No se pudo reintentar la instalación")(err)
+      void qc.invalidateQueries({ queryKey: keys.packages })
+    },
   })
 }
 

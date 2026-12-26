@@ -61,6 +61,7 @@ import type {
   Ship,
   Turn,
   Approval,
+  PackageRequest,
   TeamMember,
   Vault,
   VaultAccess,
@@ -258,6 +259,10 @@ export const api = {
     request<Paginated<Approval>>("GET", `${v1}/conversations/${conversation}/approvals${qs({ limit })}`),
   answerApproval: (id: string, option: string) =>
     request<Approval>("POST", `${v1}/approvals/${id}/answer`, { option }),
+  packageRequests: () => request<{ items: PackageRequest[] }>("GET", `${v1}/package-requests`),
+  answerPackages: (id: string, install: boolean) =>
+    request<PackageRequest>("POST", `${v1}/package-requests/${id}/answer`, { install }),
+  retryPackages: (id: string) => request<PackageRequest>("POST", `${v1}/package-requests/${id}/retry`),
   cancelApproval: (id: string) => request<Approval>("POST", `${v1}/approvals/${id}/cancel`),
   send: (conversation: string, text: string) =>
     request<Ship>("POST", `${v1}/conversations/${conversation}/ships`, { text }),

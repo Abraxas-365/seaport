@@ -274,7 +274,7 @@ func TestDiskNote(t *testing.T) {
 		{false, false, "Nothing on disk persists", "shared"},
 	} {
 		got := diskNote(c.persistent, c.shared)
-		if !strings.Contains(got, c.want) || strings.Contains(got, c.never) {
+		if !strings.Contains(got, c.want) || strings.Contains(got, c.never) || !strings.Contains(got, "no root") {
 			t.Fatalf("diskNote(%v, %v) = %q", c.persistent, c.shared, got)
 		}
 	}

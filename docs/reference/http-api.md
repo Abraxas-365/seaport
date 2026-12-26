@@ -516,6 +516,19 @@ A conversation:
 
 Attachment routes answer the raw bytes with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`; documents as downloads. See [Messages and images](../guides/messages-and-images.md).
 
+### Package requests
+
+Debian packages hosted agents asked for ([Package requests](../guides/hosting/package-requests.md)).
+
+| Method | Path | Permission | Body and response |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/package-requests` | `agents:read` | `{"items":[…]}`, newest first, at most 100 (no pages). Filters `agent_id`, `conversation_id` and `open=true` (only those not over yet). |
+| `GET` | `/package-requests/{id}` | `agents:read` | The request. |
+| `POST` | `/package-requests/{id}/answer` | `agents:write` | Body `{"install":true}` or `{"install":false}`. The request, decided by the caller. `422` when it was already decided or expired. |
+| `POST` | `/package-requests/{id}/retry` | `agents:write` | Builds a `failed` request again. The request. `422` in any other state. |
+
+`state` is `pending`, `building`, `restarting`, `done`, `denied`, `expired` or `failed`. A failed one says why in `detail`, `unknown_package` (the name Debian doesn't have, if that is why) and `log` (the end of the build's output). `approval_id` is the question in the chat, when it was asked there too.
+
 ### Approvals
 
 Questions agents asked people ([Approvals](../guides/approvals.md)).
@@ -524,7 +537,7 @@ Questions agents asked people ([Approvals](../guides/approvals.md)).
 | :--- | :--- | :--- | :--- |
 | `GET` | `/approvals` | `ships:read` | Paginated approvals, newest first. Filter `status` (`pending`, `answered`, `cancelled`, `expired`). |
 | `GET` | `/approvals/{id}` | `ships:read` | The approval. |
-| `POST` | `/approvals/{id}/answer` | `ships:write` | Body `{"option":"…"}` (an option of the approval, any case). The approval, answered by the caller. `422` when it isn't pending (answered, cancelled or expired). Wakes the agent with a system message (also when an ask is blocked on it: a repeat of the answer it gets). |
+| `POST` | `/approvals/{id}/answer` | `ships:write` | `403` for a [package request](#package-requests)'s question (`kind: "packages"`), here and in `/cancel`. Body `{"option":"…"}` (an option of the approval, any case). The approval, answered by the caller. `422` when it isn't pending (answered, cancelled or expired). Wakes the agent with a system message (also when an ask is blocked on it: a repeat of the answer it gets). |
 | `POST` | `/approvals/{id}/cancel` | `ships:write` | Withdraws a pending approval; the agent is told. The approval. |
 
 ```json

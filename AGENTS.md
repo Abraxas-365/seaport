@@ -1166,6 +1166,25 @@ net/http mux; only `/healthz` answers 405.
   Names are unique among rows not done (`schedules_live_name`, partial; a
   done one-shot frees its name). `Run` of a
   one-shot posts without closing it. Same events as schedules.
+- Package requests (`hosting/packages.go`, migration 00056, plan
+  `~/.rness/plans/puerto/package-requests.md`,
+  `docs/guides/hosting/package-requests.md`): a hosted agent has no root, so
+  with the profile's `package_requests` (`""` off | `platform` |
+  `conversation`) `crewmcp.addPackages` registers `request_packages`. The row
+  (`package_requests`, one open per agent) is the source of truth, moved only
+  by conditional `PackageMove`s (from + attempt): pending → building →
+  restarting → done, or denied | expired | failed. `hostingsvc.movePackages`
+  (supervisor round) drives it: the image is built first with the config
+  untouched, then the packages are saved in a new version (optimistic; a
+  config saved meanwhile is re-read and keeps both changes), the outdated slot
+  restarts once idle and the agent is told by `system:packages`
+  (`woken_at`, retried within `PackageWakeWindow`). In `conversation` mode
+  the question is also a `ship.Approval` of kind `packages`
+  (`hosting.PackageChat` = `shipsvc.Packages`), first answer wins; the
+  approvals routes (`ships:write`) refuse that kind, since installing needs
+  `agents:write`. A config that leaves `conversation` mode meanwhile
+  withdraws the question (`chatStillDecides`, checked before any answer is
+  taken): the chat no longer decides it. Event `agent.packages`.
 - Vaults (`vault`, migration 00037): an organization's shared memory. A vault
   (`vaults`, unique name `^[a-z0-9][a-z0-9_-]{0,63}$`, at most
   `SEAPORT_MAX_VAULTS` = 64 per organization, 0 = off, counted under

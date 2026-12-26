@@ -27,6 +27,10 @@ func writeApprovals(b *strings.Builder, approvals []ship.Approval) {
 	}
 	b.WriteString("\nApprovals you asked (act only on an answered one; an expired or cancelled one means do not do it):\n")
 	for _, a := range approvals {
+		if a.Kind == ship.ApprovalPackages {
+			writePackages(b, a)
+			continue
+		}
 		switch a.Status {
 		case ship.ApprovalAnswered:
 			answer := ""
@@ -39,6 +43,21 @@ func writeApprovals(b *strings.Builder, approvals []ship.Approval) {
 		default:
 			fmt.Fprintf(b, "- %s %s: %s\n", a.ID, a.Status, a.Text)
 		}
+	}
+}
+
+// writePackages is the line of a package request asked in the chat: its
+// answer only starts the installation.
+func writePackages(b *strings.Builder, a ship.Approval) {
+	switch {
+	case a.Status == ship.ApprovalPending:
+		fmt.Fprintf(b, "- your package request is waiting for a person: %s\n", a.Text)
+	case a.Status == ship.ApprovalAnswered && a.Answer != nil && *a.Answer == ship.PackagesInstall:
+		fmt.Fprintf(b, "- your package request was approved by %s. The packages are NOT installed yet: seaport builds "+
+			"your new machine, restarts you on it once you are idle and writes to you here. Save your work, tell people "+
+			"you will go on then, and end your turn: %s\n", a.AnsweredBy, a.Text)
+	default:
+		fmt.Fprintf(b, "- your package request was not approved (go on without them): %s\n", a.Text)
 	}
 }
 

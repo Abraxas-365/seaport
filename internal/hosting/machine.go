@@ -79,8 +79,9 @@ const DefaultIdleStop = 30 * time.Minute
 const DefaultConcurrency = 2
 
 var (
-	// a Debian package, optionally pinned (name=version)
-	packageName = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,99}(=[A-Za-z0-9.+:~-]{1,100})?$`)
+	// a Debian package, optionally pinned (name=version); neither part ends
+	// in "-": to apt-get install that means remove the package
+	packageName = regexp.MustCompile(`^[a-z0-9]([a-z0-9+.-]{0,98}[a-z0-9+.])?(=[A-Za-z0-9.+:~-]{0,99}[A-Za-z0-9.+:~])?$`)
 	// an image reference: [registry[:port]/]path[:tag][@sha256:digest]
 	imageRef = regexp.MustCompile(`^[a-z0-9]+([._-][a-z0-9]+)*(\.[a-z0-9-]+)*(:[0-9]{1,5})?(/[a-z0-9]+([._-]+[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$`)
 	gitRef   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$`)

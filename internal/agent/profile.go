@@ -95,6 +95,11 @@ type Profile struct {
 	// cancel_alarm): schedules that wake it later in a conversation it
 	// works. Off by default; an alarm already set does not fire while off.
 	Alarms bool `json:"alarms"`
+	// PackageRequests: a hosted agent may ask for Debian packages in its
+	// machine (MCP request_packages; a person decides): "" never,
+	// PackagesPlatform decided in Seaport only, PackagesConversation also
+	// by whoever answers in the chat it asked in.
+	PackageRequests string `json:"package_requests"`
 	// Harness is the agent program (rness | claude-code; "" = not set):
 	// a hosted agent's base image, a remote one's suggested command (the
 	// connector warns when hello.agent doesn't match).
@@ -123,6 +128,12 @@ const AssistConversation = "conversation"
 const (
 	LinkDirect = "direct"
 	LinkAlways = "always"
+)
+
+// PackageRequests values: who may approve the packages the agent asks for.
+const (
+	PackagesPlatform     = "platform"
+	PackagesConversation = "conversation"
 )
 
 // Skill is a SKILL.md: a name, when to use it, and its instructions.
@@ -188,6 +199,8 @@ type SaveProfile struct {
 	BrowserIgnoreHosts []string
 	// Alarms lets the agent set alarms for itself.
 	Alarms bool
+	// PackageRequests: "", PackagesPlatform or PackagesConversation.
+	PackageRequests string
 	// Harness is "" (not set), rness or claude-code.
 	Harness string
 	// Machine is the hosting.Machine as JSON (nil: none; needs Harness).
@@ -198,6 +211,15 @@ type SaveProfile struct {
 	Checked CheckedMachine
 	// CreatedBy is filled from the caller (not client input).
 	CreatedBy string
+}
+
+// Edit is the input that saves p again as it is, on top of it: what a
+// change of one field starts from.
+func (p Profile) Edit(by string) SaveProfile {
+	return SaveProfile{Base: p.Version, Instructions: p.Instructions, Skills: p.Skills, MCPServers: p.MCPServers,
+		Approve: p.Approve, Model: p.Model, Effort: p.Effort, Browser: p.Browser, BrowserAssist: p.BrowserAssist,
+		BrowserLink: p.BrowserLink, BrowserDetect: p.BrowserDetect, BrowserIgnoreHosts: p.BrowserIgnoreHosts,
+		Alarms: p.Alarms, PackageRequests: p.PackageRequests, Harness: p.Harness, Machine: p.Machine, CreatedBy: by}
 }
 
 // MachineInput is what MachineCheck checks: the config's harness, its
@@ -288,6 +310,9 @@ func (p SaveProfile) Validate() error {
 	}
 	if len(p.BrowserIgnoreHosts) > MaxIgnoreHosts {
 		return errx.InvalidField("browser_ignore_hosts", "at most "+strconv.Itoa(MaxIgnoreHosts)+" hosts can be ignored")
+	}
+	if p.PackageRequests != "" && p.PackageRequests != PackagesPlatform && p.PackageRequests != PackagesConversation {
+		return errx.InvalidField("package_requests", "package_requests must be empty, \"platform\" or \"conversation\"")
 	}
 	if err := optionValue("harness", p.Harness); err != nil {
 		return err

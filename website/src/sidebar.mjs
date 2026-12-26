@@ -49,6 +49,7 @@ export const sidebar = [
       page('guides/hosting/harness-homes'),
       page('guides/hosting/claude-subscriptions'),
       page('guides/hosting/browser'),
+      page('guides/hosting/package-requests'),
     ]),
     group('Operations', [
       page('guides/operations/deploy'),

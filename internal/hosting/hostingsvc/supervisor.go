@@ -28,7 +28,8 @@ func (s *Service) Wake(identity.OrganizationID, identity.AgentID) {
 // slots, restarts outdated idle ones once their image is built, fails
 // slots whose container died or whose start or stop was interrupted,
 // removes what the runtime keeps of slots that no longer exist, removes
-// unused images and tells people the alerts of agents that need one. Every
+// unused images, moves package requests on and tells people the alerts of
+// agents that need one. Every
 // process runs one: each step is a conditional transition, so two never
 // act on one slot.
 func (s *Service) Supervise(ctx context.Context) {
@@ -64,6 +65,8 @@ func (s *Service) supervise(ctx context.Context, orphans map[string]bool) error 
 	s.warm(ctx, time.Now())
 	s.collectImages(time.Now())
 	s.sendAlerts(time.Now())
+	// Before the slots: a config it saves makes them outdated this round.
+	s.movePackages(ctx, time.Now())
 	rows, err := s.repo.Supervise(ctx)
 	if err != nil {
 		return err

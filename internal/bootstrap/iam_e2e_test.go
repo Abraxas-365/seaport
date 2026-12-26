@@ -478,6 +478,7 @@ func TestIAMOrganizationsAndPermissions(t *testing.T) {
 		t.Fatalf("ask approval: %d", code)
 	}
 	apv := asked.ID.String()
+	pkg := identity.NewPackageRequestID().String() // none: the port of this test hosts no agent
 	routes := []adminRoute{
 		{"GET", "/api/v1/docks", "GET /api/v1/docks", nil, permission.DocksRead},
 		{"POST", "/api/v1/docks", "POST /api/v1/docks", map[string]string{"channel": "api", "name": "x"}, permission.DocksWrite},
@@ -568,6 +569,10 @@ func TestIAMOrganizationsAndPermissions(t *testing.T) {
 		{"DELETE", "/api/v1/agents/" + ag + "/hosting", "DELETE /api/v1/agents/{id}/hosting", nil, permission.HostingWrite},
 		{"POST", "/api/v1/agents/" + ag + "/hosting/slots/1/start", "POST /api/v1/agents/{id}/hosting/slots/{slot}/start", nil, permission.HostingWrite},
 		{"POST", "/api/v1/agents/" + ag + "/hosting/slots/1/stop", "POST /api/v1/agents/{id}/hosting/slots/{slot}/stop", nil, permission.HostingWrite},
+		{"GET", "/api/v1/package-requests", "GET /api/v1/package-requests", nil, permission.AgentsRead},
+		{"GET", "/api/v1/package-requests/" + pkg, "GET /api/v1/package-requests/{id}", nil, permission.AgentsRead},
+		{"POST", "/api/v1/package-requests/" + pkg + "/answer", "POST /api/v1/package-requests/{id}/answer", map[string]bool{"install": true}, permission.AgentsWrite},
+		{"POST", "/api/v1/package-requests/" + pkg + "/retry", "POST /api/v1/package-requests/{id}/retry", nil, permission.AgentsWrite},
 		{"GET", "/api/v1/agents/" + ag + "/hosting/egress", "GET /api/v1/agents/{id}/hosting/egress", nil, permission.HostingRead},
 		{"GET", "/api/v1/agents/" + ag + "/hosting/slots/1/logs", "GET /api/v1/agents/{id}/hosting/slots/{slot}/logs", nil, permission.HostingWrite},
 		{"GET", "/api/v1/agents/" + ag + "/usage", "GET /api/v1/agents/{id}/usage", nil, permission.AgentsRead},

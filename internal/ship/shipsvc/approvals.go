@@ -35,7 +35,8 @@ func (s *Service) AskApproval(ctx context.Context, org identity.OrganizationID, 
 	if err := s.onDock(ctx, org, input.Agent, conv.Dock); err != nil {
 		return ship.Approval{}, err
 	}
-	a, err := s.ask(ctx, org, conv.ID, input, options)
+	a, err := s.ask(ctx, org, conv.ID, question{agent: input.Agent, text: input.Text, options: options,
+		id: identity.NewApprovalID(), expires: s.now().Add(s.approvalTTL)})
 	if err != nil {
 		return ship.Approval{}, err
 	}
@@ -45,10 +46,20 @@ func (s *Service) AskApproval(ctx context.Context, org identity.OrganizationID, 
 	return a, nil
 }
 
+// question is what ask puts to people.
+type question struct {
+	id      identity.ApprovalID
+	agent   identity.AgentID
+	kind    ship.ApprovalKind
+	text    string
+	options []string
+	expires time.Time
+}
+
 // ask checks, sends the card and stores the approval under the
 // conversation's lock: two asks can't both pass the check and both send
 // a card. The lock isn't held while the caller waits for the answer.
-func (s *Service) ask(ctx context.Context, org identity.OrganizationID, conv identity.ConversationID, input ship.AskApproval, options []string) (ship.Approval, error) {
+func (s *Service) ask(ctx context.Context, org identity.OrganizationID, conv identity.ConversationID, q question) (ship.Approval, error) {
 	if s.locks != nil {
 		unlock, err := s.locks.Lock(ctx, org, conv)
 		if err != nil {
@@ -58,7 +69,7 @@ func (s *Service) ask(ctx context.Context, org identity.OrganizationID, conv ide
 	}
 	now := s.now()
 	// What this agent left unanswered past its time doesn't block it.
-	expired, err := s.repo.ExpireAgentApprovals(ctx, org, conv, input.Agent, now)
+	expired, err := s.repo.ExpireAgentApprovals(ctx, org, conv, q.agent, now)
 	if err != nil {
 		return ship.Approval{}, errx.Wrap(err, "expire approvals", errx.TypeInternal)
 	}
@@ -70,19 +81,23 @@ func (s *Service) ask(ctx context.Context, org identity.OrganizationID, conv ide
 		return ship.Approval{}, errx.Wrap(err, "pending approvals", errx.TypeInternal)
 	}
 	for _, p := range pending {
-		if p.Agent == input.Agent {
+		if p.Agent == q.agent && p.Kind == ship.ApprovalPackages {
+			// One question at a time: a "1" meant for another would install.
+			return ship.Approval{}, errx.Business("your package request is still waiting for its answer in this conversation: ask this once it is decided, or ask it as a plain message")
+		}
+		if p.Agent == q.agent {
 			return ship.Approval{}, errx.Business("this agent already has a pending approval in the conversation (id " + p.ID.String() + ")")
 		}
 	}
 	// The card goes out as the agent's message (Send checks the
 	// conversation is allowed and its dock takes replies).
-	card, err := s.Send(ctx, org, ship.Outbound{Conversation: conv, Agent: &input.Agent, Text: ship.ApprovalCard(input.Text, options)})
+	card, err := s.Send(ctx, org, ship.Outbound{Conversation: conv, Agent: &q.agent, Text: ship.ApprovalCard(q.text, q.options)})
 	if err != nil {
 		return ship.Approval{}, err
 	}
-	a := ship.Approval{ID: identity.NewApprovalID(), Organization: org, Conversation: conv, Agent: input.Agent,
-		Ship: card.ID, Text: input.Text, Options: options, Status: ship.ApprovalPending,
-		ExpiresAt: now.Add(s.approvalTTL), CreatedAt: now}
+	a := ship.Approval{ID: q.id, Organization: org, Conversation: conv, Agent: q.agent,
+		Kind: q.kind, Ship: card.ID, Text: q.text, Options: q.options, Status: ship.ApprovalPending,
+		ExpiresAt: q.expires, CreatedAt: now}
 	a, err = s.repo.CreateApproval(ctx, org, a)
 	if errx.IsType(err, errx.TypeConflict) {
 		return ship.Approval{}, errx.Business("this agent already has a pending approval in the conversation")
@@ -172,6 +187,9 @@ func (s *Service) AnswerApproval(ctx context.Context, org identity.OrganizationI
 	if err != nil {
 		return ship.Approval{}, errx.Wrap(err, "find approval", errx.TypeInternal)
 	}
+	if err := ownQuestion(cur); err != nil {
+		return ship.Approval{}, err
+	}
 	option, ok := cur.Option(answer.Option)
 	if !ok {
 		return ship.Approval{}, errx.InvalidField("option", "option must be one of the approval's options")
@@ -189,18 +207,31 @@ func (s *Service) AnswerApproval(ctx context.Context, org identity.OrganizationI
 	return a, nil
 }
 
+// ownQuestion refuses a package request's question: whoever answers here
+// needs only ships:write, and installing changes the agent's config.
+func ownQuestion(a ship.Approval) error {
+	if a.Kind == ship.ApprovalPackages {
+		return errx.Forbidden("this is a package request: decide it in Seaport's package requests (it needs the permission to edit agents)")
+	}
+	return nil
+}
+
 func (s *Service) CancelApproval(ctx context.Context, org identity.OrganizationID, id identity.ApprovalID) (ship.Approval, error) {
 	if id.IsZero() {
 		return ship.Approval{}, errx.InvalidField("approval_id", "approval_id is required")
+	}
+	cur, err := s.repo.FindApproval(ctx, org, id)
+	if err != nil {
+		return ship.Approval{}, errx.Wrap(err, "find approval", errx.TypeInternal)
+	}
+	if err := ownQuestion(cur); err != nil {
+		return ship.Approval{}, err
 	}
 	a, found, err := s.repo.CancelApproval(ctx, org, id)
 	if err != nil {
 		return ship.Approval{}, errx.Wrap(err, "cancel approval", errx.TypeInternal)
 	}
 	if !found {
-		if _, err := s.repo.FindApproval(ctx, org, id); err != nil {
-			return ship.Approval{}, errx.Wrap(err, "find approval", errx.TypeInternal)
-		}
 		return ship.Approval{}, errx.Business("the approval is no longer pending")
 	}
 	s.events.Publish(org, ship.EventApproval, a)
@@ -233,9 +264,12 @@ func (s *Service) SweepApprovals(ctx context.Context, now time.Time) (int, error
 // is logged and left for the sweeper (the approval itself is stored).
 func (s *Service) wake(ctx context.Context, org identity.OrganizationID, a ship.Approval) {
 	ctx = context.WithoutCancel(ctx)
-	if err := s.resume(ctx, org, a); err != nil {
-		slog.Warn("wake agent of approval (retried by the sweeper)", "approval", a.ID, "err", err)
-		return
+	// A package request's agent is told by hosting, once they are installed.
+	if a.Kind != ship.ApprovalPackages {
+		if err := s.resume(ctx, org, a); err != nil {
+			slog.Warn("wake agent of approval (retried by the sweeper)", "approval", a.ID, "err", err)
+			return
+		}
 	}
 	if err := s.repo.WakeApproval(ctx, org, a.ID, s.now()); err != nil {
 		slog.Warn("record approval wake", "approval", a.ID, "err", err)

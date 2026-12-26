@@ -50,6 +50,7 @@ An agent only sees the docks it is assigned to. A conversation of another dock a
 | `set_alarm` | only with `alarms` on | Sets an alarm: a note the agent gets back in a conversation at a time, once or on a cron. |
 | `alarms` | only with `alarms` on | Lists the agent's pending alarms. |
 | `cancel_alarm` | only with `alarms` on | Cancels one of the agent's pending alarms. |
+| `request_packages` | only when hosted, with `package_requests` on | Asks a person to install Debian packages in the agent's machine. |
 | `ask_takeover` | only with the browser on | Asks the agent's people to take over the managed browser at a site: a sign-in, a captcha, a 2FA code, anything only a person may do. |
 
 ### reply
@@ -101,7 +102,7 @@ Result:
 { "approval_id": "…", "status": "answered", "answer": "Approve", "answered_by": "Ana", "options": ["Approve", "Reject"], "expires_at": "2026-01-02T15:04:05Z" }
 ```
 
-`status` is `pending`, `answered`, `expired` or `cancelled`; `answer` is one of the options once answered. A second pending approval for the same conversation is refused (`422`).
+`status` is `pending`, `answered`, `expired` or `cancelled`; `answer` is one of the options once answered. A second pending approval for the same conversation is refused (`422`), also while the agent's [package request](#request_packages) waits for its answer there.
 
 ### approval
 
@@ -288,6 +289,26 @@ Lists the agent's pending alarms. Argument: `conversation_id` (optional: only th
 ### cancel_alarm
 
 Cancels one pending alarm. Argument: `id` (required). Result: `{ "cancelled": true }`. Another agent's alarm, or a schedule a person made, is `not found`.
+
+### request_packages
+
+Only added when the calling agent is hosted and its current [profile](agent-profile.md) has `package_requests` on. Asks for Debian packages in the agent's machine, where it has no root. It never waits: the agent gets a system message in the conversation when the request ends. See [Package requests](../guides/hosting/package-requests.md).
+
+Arguments:
+
+| Name | Type | Required | Meaning |
+| :--- | :--- | :--- | :--- |
+| `packages` | list of string | yes | 1 to 10 Debian package names, optionally pinned as `name=version`. |
+| `reason` | string | yes | What they are for, as the person deciding reads it. At most 500 characters. |
+| `conversation_id` | string | yes | The conversation the agent is working; it must be of a dock the agent is on. |
+
+Result:
+
+```json
+{ "id": "…", "status": "pending", "packages": ["ffmpeg"], "asked_in_chat": false, "expires_at": "2026-01-03T15:04:05Z", "next": "…" }
+```
+
+Errors: a name that isn't a Debian package name, packages the machine already has, a total over 100 packages, and another request of the agent still open.
 
 ### Vaults
 

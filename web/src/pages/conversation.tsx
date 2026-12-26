@@ -95,6 +95,7 @@ import {
   type ChoiceOption,
 } from "@/components/seaport"
 import { BrowserButton, TakeoverBanners } from "./conversation-browser"
+import { PackageBanners } from "./package-requests"
 
 const accessOptions: ChoiceOption<Access>[] = [
   { value: "auto", label: "Reglas", icon: Sparkles, description: "Decide la aduana del muelle", tone: "brand" },
@@ -148,6 +149,7 @@ export function ConversationPage() {
         <RoutingBanner conversation={c} dockName={dock?.name} ships={flatten(ships.data)} />
       )}
       <TakeoverBanners conversation={c} doors={doors} />
+      <PackageBanners conversations={[c.id, ...doors.map((d) => d.id)]} />
       {can(Perm.ShipsRead) ? (
         <ShipList
           conversation={c}
@@ -480,7 +482,8 @@ function ShipList({
                 {approvalOf.get(s.id) && (
                   <ApprovalCard
                     approval={approvalOf.get(s.id)!}
-                    canAnswer={canWrite}
+                    // A package request is decided in its banner (agents:write).
+                    canAnswer={canWrite && approvalOf.get(s.id)!.kind !== "packages"}
                     busy={answer.isPending || cancel.isPending}
                     onAnswer={(option) => answer.mutate({ id: approvalOf.get(s.id)!.id, option })}
                     onCancel={() => cancel.mutate(approvalOf.get(s.id)!.id)}

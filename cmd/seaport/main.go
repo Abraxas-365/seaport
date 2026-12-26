@@ -88,6 +88,7 @@ Admin (env: SEAPORT_URL, SEAPORT_ADMIN_TOKEN = the admin token, or an IAMKit API
   seaport agents profile [show] <agent> [-version N] [-json]   what its harness is told and given
   seaport agents profile set <agent> [-f profile.json] [-instructions-file F] [-skills-dir D]
          [-skill SKILL.md]... [-rm-skill NAME]... [-approve allow|reject|connector] [-model M] [-effort E] [-browser on|off] [-alarms on|off]
+         [-package-requests none|platform|conversation]
   seaport agents profile versions <agent>
   seaport agents secrets [list] <agent>
   seaport agents secrets set <agent> NAME [-env]   value from stdin; MCP headers and the machine

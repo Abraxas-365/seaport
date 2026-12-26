@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Ban, Check, CircleHelp, Moon, Play, Square, Sun, TerminalSquare } from "lucide-react"
 
-import type { Agent, Approval, Build, Conversation, Dock, InboxItem, Member, Schedule, Ship, Slot, Turn, UsageDay } from "@/lib/types"
+import type { Agent, Approval, Build, Conversation, Dock, InboxItem, Member, PackageRequest, Schedule, Ship, Slot, Turn, UsageDay } from "@/lib/types"
 import type { Activity } from "@/lib/activity"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
@@ -15,6 +15,8 @@ import {
   AgentActivity,
   TurnSummary,
   ApprovalCard,
+  LastPackageRequest,
+  PackageRequestCard,
   AgentCard,
   AgentChip,
   AccountBadge,
@@ -432,12 +434,32 @@ const sampleApproval: Approval = {
   id: "ap-1",
   conversation_id: "c-ana",
   agent_id: "a1",
+  kind: "",
   ship_id: "s-card",
   text: "¿Reservo la unidad?",
   options: ["Reservar", "Esperar"],
   status: "pending",
   expires_at: iso(-3600),
   created_at: iso(60),
+}
+
+const samplePackages: PackageRequest = {
+  id: "pk-1",
+  agent_id: "a1",
+  agent_name: "soporte",
+  conversation_id: "c-ana",
+  packages: ["ffmpeg"],
+  reason: "Para convertir los videos que mandan los clientes.",
+  state: "pending",
+  detail: "",
+  unknown_package: "",
+  log: "",
+  decided_by: "",
+  decided_in_chat: false,
+  config_version: 0,
+  expires_at: iso(-3600),
+  created_at: iso(120),
+  updated_at: iso(120),
 }
 
 const threadDoors: Conversation[] = [
@@ -821,6 +843,24 @@ function Conversation() {
           <ApprovalCard approval={sampleApproval} canAnswer onAnswer={() => {}} onCancel={() => {}} />
           <ApprovalCard approval={{ ...sampleApproval, status: "answered", answer: "Reservar", answered_by: "Ana" }} />
           <ApprovalCard approval={{ ...sampleApproval, status: "expired" }} />
+          <Card className="gap-0 divide-y py-0">
+            <PackageRequestCard request={samplePackages} step={-1} now={now} canDecide conversation={{ id: "c-ana", name: "Ana" }} />
+            <PackageRequestCard request={{ ...samplePackages, id: "pk-2", state: "building", decided_by: "Luis" }} step={0} now={now} />
+            <PackageRequestCard
+              request={{ ...samplePackages, id: "pk-3", state: "restarting", decided_by: "Ana", decided_in_chat: true }}
+              step={1}
+              now={now}
+            />
+            <PackageRequestCard request={{ ...samplePackages, id: "pk-4", state: "done", decided_by: "Luis" }} step={3} now={now} />
+            <PackageRequestCard
+              request={{ ...samplePackages, id: "pk-5", packages: ["ffmpegg"], state: "failed", decided_by: "Luis", unknown_package: "ffmpegg", log: "E: Unable to locate package ffmpegg" }}
+              step={-1}
+              now={now}
+              canDecide
+              onDismiss={() => {}}
+            />
+          </Card>
+          <LastPackageRequest request={{ ...samplePackages, id: "pk-6", state: "done", decided_by: "Luis", ended_at: ago(180) }} now={now} />
           <ShipBubble ship={sampleShip({ text: "Mensaje en grupo sin mención", status: "held", sender_name: "Pedro", sent_at: ago(6) })} showSender />
           <ShipBubble ship={sampleShip({ direction: "out", status: "failed", error: "not connected", text: "Esto no salió", sent_at: ago(2) })} />
           <ShipBubble ship={sampleShip({ text: "Perfecto, resérvame una 🙌", status: "claimed", sent_at: ago(1) })} />

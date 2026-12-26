@@ -1,5 +1,6 @@
 // Display helpers: names, times, handles.
 
+import { packageNotice } from "./package-notice"
 import type { Conversation, Ship } from "./types"
 
 const rtf = new Intl.RelativeTimeFormat("es", { numeric: "auto" })
@@ -109,6 +110,8 @@ export function hueOf(s: string) {
 
 export function shipPreview(s: Ship | null) {
   if (!s) return ""
+  const notice = packageNotice(s)
+  if (notice) return notice
   const who = s.direction === "out" ? "Agente: " : ""
   const text = s.text.replace(/\s+/g, " ")
   const files = s.attachments?.length ?? 0

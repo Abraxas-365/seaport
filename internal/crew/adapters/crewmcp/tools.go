@@ -44,6 +44,9 @@ type Deps struct {
 	// Alarms sets, lists and cancels the agent's alarms (set_alarm, alarms,
 	// cancel_alarm; registered when the profile has alarms on; nil: none).
 	Alarms AlarmDeps
+	// Packages asks for Debian packages in a hosted agent's machine
+	// (request_packages; registered when its config lets it; nil: none).
+	Packages PackageDeps
 	// Docks lists the destinations the agent may open conversations at
 	// (nil: no open tool).
 	Docks dock.Queries
@@ -151,6 +154,7 @@ func server(ctx context.Context, d Deps) *mcp.Server {
 	t.addOpen(ctx, srv)
 	t.addTakeover(ctx, srv)
 	t.addAlarms(ctx, srv)
+	t.addPackages(ctx, srv)
 	t.addVaults(ctx, srv)
 	return srv
 }

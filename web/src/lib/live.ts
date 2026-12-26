@@ -9,6 +9,7 @@ import { useEffect, useState } from "react"
 import type { InfiniteData, QueryClient } from "@tanstack/react-query"
 
 import { applyActivity, clearActivity, deliveryChanged, turnStored } from "./activity"
+import { upsertPackageRequest } from "./packages"
 import { keys } from "./query"
 import type {
   Build,
@@ -170,6 +171,7 @@ export const handlers: { [K in EventType]: (qc: QueryClient, data: EventMap[K]) 
         : { items: [a, ...old.items], page: { ...old.page, total: old.page.total + 1 } }
     })
   },
+  "agent.packages": (qc, r) => upsertPackageRequest(qc, r),
   // A fetch in flight may answer a status older than this event (it read the
   // presence before the change) and would overwrite it: refetch instead.
   "crew.changed": (qc, crew: CrewStatus) => {
