@@ -62,7 +62,7 @@ func TestApprovalCard(t *testing.T) {
 }
 
 func TestFromSeaport(t *testing.T) {
-	for _, id := range []string{SystemSchedule, SystemApproval, SystemBrowser} {
+	for _, id := range []string{SystemSchedule, SystemApproval, SystemBrowser, SystemPackages} {
 		if !FromSeaport(id) {
 			t.Errorf("%q is Seaport's own", id)
 		}

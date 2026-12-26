@@ -212,7 +212,7 @@ func buildFailure(ctx context.Context, err error) string {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return "the build took too long"
 	case errors.Is(ctx.Err(), context.Canceled):
-		return "the port stopped during the build; build again"
+		return hosting.BuildInterrupted
 	}
 	var e *errx.Error
 	if errors.As(err, &e) {

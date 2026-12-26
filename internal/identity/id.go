@@ -113,6 +113,8 @@ type (
 	approvalTag struct{}
 	vaultTag    struct{}
 	entryTag    struct{}
+
+	packageRequestTag struct{}
 )
 
 func tagName[T any]() string {
@@ -146,6 +148,8 @@ func tagName[T any]() string {
 		return "vault_id"
 	case entryTag:
 		return "entry_id"
+	case packageRequestTag:
+		return "package_request_id"
 	default:
 		return "id"
 	}
@@ -257,3 +261,12 @@ type EntryID = ID[entryTag]
 func NewEntryID() EntryID                      { return NewID[entryTag]() }
 func ParseEntryID(raw string) (EntryID, error) { return ParseID[entryTag](raw) }
 func MustParseEntryID(raw string) EntryID      { return MustParseID[entryTag](raw) }
+
+// PackageRequestID identifies a hosted agent's request for Debian packages
+// (hosting.PackageRequest).
+type PackageRequestID = ID[packageRequestTag]
+
+func NewPackageRequestID() PackageRequestID { return NewID[packageRequestTag]() }
+func ParsePackageRequestID(raw string) (PackageRequestID, error) {
+	return ParseID[packageRequestTag](raw)
+}

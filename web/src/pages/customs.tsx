@@ -18,6 +18,7 @@ import {
   useCustoms,
   useDocks,
   useInbox,
+  usePackageRequests,
   useRemoveRule,
   useSetAccess,
   useSetPolicy,
@@ -50,6 +51,7 @@ import {
   StatusBadge,
   type ChoiceOption,
 } from "@/components/seaport"
+import { PackageRequestItem, PackagesError, useCurrentPackages } from "./package-requests"
 
 const defaultOptions: ChoiceOption<DefaultAccess>[] = [
   {
@@ -90,7 +92,8 @@ export function CustomsPage() {
         description="Decide qué barcos entran al puerto y despiertan a tu agente."
       />
       <div className="mx-auto max-w-5xl space-y-10 p-6">
-        {can(Perm.ConversationsRead) && <PendingQueue />}
+        {(can(Perm.ConversationsRead) || can(Perm.AgentsRead)) && <PendingQueue />}
+        <RecentPackages />
         {!can(Perm.DocksRead) ? (
           <NoAccess what="ver los muelles" />
         ) : docks.isPending ? (
@@ -111,22 +114,42 @@ function PendingQueue() {
   const setAccess = useSetAccess()
   const can = useCan()
   const items = flatten(pending.data)
+  const list = usePackageRequests()
+  const packages = useCurrentPackages().filter((r) => r.state === "pending")
+  const waiting = (pending.data?.pages[0]?.page.total ?? 0) + packages.length
+  const nobody = packages.length === 0 && !list.isError && !list.isLoading && (
+    <EmptyState icon={ShieldCheck} title="Nadie esperando" description="Todo lo que llegó ya tiene decisión." />
+  )
   return (
     <Section
       title={
         <span className="flex items-center gap-2">
-          Esperando decisión <CountBadge tone="warning" count={pending.data?.pages[0]?.page.total ?? 0} />
+          Esperando decisión <CountBadge tone="warning" count={waiting} />
         </span>
       }
-      description="Chats que escribieron y no tienen permiso todavía. Sus mensajes esperan aquí: al permitir el chat, el agente recibe los de las últimas 24 horas."
+      description="Chats que escribieron y no tienen permiso todavía, y programas que un agente pide instalar. Al permitir un chat, el agente recibe sus mensajes de las últimas 24 horas."
     >
-      <Card className="gap-0 py-0">
-        {pending.isPending ? (
+      <Card className="gap-0 divide-y py-0">
+        <PackagesError />
+        {packages.length > 0 && (
+          <ul aria-label="Programas que piden los agentes" className="divide-y">
+            {packages.map((r) => (
+              <li key={r.id}>
+                <PackageRequestItem request={r} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {!can(Perm.ConversationsRead) ? (
+          nobody
+        ) : pending.isPending ? (
           <CardContent className="p-4">
             <Skeleton className="h-12" />
           </CardContent>
+        ) : pending.isError ? (
+          <ErrorState error={pending.error} onRetry={() => pending.refetch()} />
         ) : items.length === 0 ? (
-          <EmptyState icon={ShieldCheck} title="Nadie esperando" description="Todo lo que llegó ya tiene decisión." />
+          nobody
         ) : (
           <ul className="divide-y">
             {items.map((c) => (
@@ -176,6 +199,28 @@ function PendingQueue() {
           Ver más
         </Button>
       )}
+    </Section>
+  )
+}
+
+/** The decided package requests: how far they are and how they ended. */
+function RecentPackages() {
+  const recent = useCurrentPackages().filter((r) => r.state !== "pending")
+  if (recent.length === 0) return null
+  return (
+    <Section
+      title="Programas ya decididos"
+      description="Instalaciones en curso o recién terminadas, y las que fallaron en las últimas 24 horas."
+    >
+      <Card className="gap-0 py-0">
+        <ul aria-label="Programas ya decididos" className="divide-y">
+          {recent.map((r) => (
+            <li key={r.id}>
+              <PackageRequestItem request={r} />
+            </li>
+          ))}
+        </ul>
+      </Card>
     </Section>
   )
 }

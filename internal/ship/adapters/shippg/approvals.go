@@ -17,7 +17,7 @@ import (
 )
 
 const approvalColumns = `id, organization_id, conversation_id, agent_id, delivery_id, ship_id, text, options, status,
-	answer, answered_by, answered_ship_id, expires_at, created_at, answered_at, ended_at, woken_at`
+	answer, answered_by, answered_ship_id, expires_at, created_at, answered_at, ended_at, woken_at, kind`
 
 // approvalRow reads options as the JSON they are stored in.
 type approvalRow struct {
@@ -98,13 +98,13 @@ func (r *Repository) CreateApproval(ctx context.Context, org identity.Organizati
 	// The delivery the agent is working on in the thread, if any.
 	err = r.db.GetContext(ctx, &row, `
 		INSERT INTO ship_approvals (organization_id, id, conversation_id, agent_id, delivery_id, ship_id, text, options,
-			expires_at, created_at)
+			expires_at, created_at, kind)
 		VALUES ($1, $2, $3, $4,
 			(SELECT delivery_id FROM ships WHERE organization_id = $1 AND agent_id = $4 AND status = 'claimed'
 				AND `+inThread("$1", "$3")+` LIMIT 1),
-			$5, $6, $7::jsonb, $8, $9)
+			$5, $6, $7::jsonb, $8, $9, $10)
 		RETURNING `+approvalColumns,
-		org, a.ID, a.Conversation, a.Agent, a.Ship, a.Text, string(raw), a.ExpiresAt, a.CreatedAt)
+		org, a.ID, a.Conversation, a.Agent, a.Ship, a.Text, string(raw), a.ExpiresAt, a.CreatedAt, a.Kind)
 	if err != nil {
 		return a, pgerr.MapWith(err, "create approval", approvalMessages)
 	}

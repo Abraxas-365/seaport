@@ -31,6 +31,19 @@ type Commands interface {
 	// input.Force (a failed or stale one is built again). Business error
 	// while the runtime is off or the config has no machine.
 	StartBuild(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, input BuildAgent) (Build, error)
+	// RequestPackages asks people to install Debian packages in the hosted
+	// agent's machine (the agent itself, MCP request_packages): in Seaport
+	// and, when its config says so, in the conversation. Business when its
+	// config doesn't let it ask, it isn't hosted, it has them already or an
+	// earlier request is still open.
+	RequestPackages(ctx context.Context, organization identity.OrganizationID, input RequestPackages) (PackageRequest, error)
+	// DecidePackages answers a pending request in Seaport (Business when it
+	// was decided or expired). Approved, the supervisor builds the image,
+	// then saves the config, restarts the slots once idle and tells the
+	// agent; the config isn't touched before the image is built.
+	DecidePackages(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID, decision PackageDecision) (PackageRequest, error)
+	// RetryPackages tries a failed request again (Business otherwise).
+	RetryPackages(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID, input RetryPackages) (PackageRequest, error)
 	// UploadHome validates a harness home (ReadHome) and stores it sealed
 	// (Business when blob storage is off); the same files again answer the
 	// home already there. A machine names it by its Digest.
@@ -85,6 +98,10 @@ type Commands interface {
 }
 
 type Queries interface {
+	// PackageRequest reads one request; PackageRequests lists them, newest
+	// first (at most MaxPackageRequests).
+	PackageRequest(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID) (PackageRequest, error)
+	PackageRequests(ctx context.Context, organization identity.OrganizationID, filter PackageFilter) ([]PackageRequest, error)
 	// Hosted is the agent's hosting (NotFound when it is not hosted).
 	Hosted(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID) (Hosted, error)
 	// HostedAgents are the organization's hosted agents.
@@ -192,7 +209,50 @@ type Alerter interface {
 	Reply(ctx context.Context, organization identity.OrganizationID, conversation identity.ConversationID, text string) error
 }
 
+// PackageChat is the conversation side of package requests (the ship
+// service): the question in the chat and telling the agent how it ended.
+type PackageChat interface {
+	// Check: the conversation exists and the agent works its dock.
+	Check(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, conversation identity.ConversationID) error
+	// Ask puts the question in the request's conversation as request.Approval
+	// (an error leaves nothing asked: the dock takes no replies, or another
+	// question of the agent waits there).
+	Ask(ctx context.Context, organization identity.OrganizationID, request PackageRequest) error
+	// Answer records a choice made in Seaport on the question, so the chat
+	// can't answer it too; mine is false when it was already over, and the
+	// answer says how.
+	Answer(ctx context.Context, organization identity.OrganizationID, request PackageRequest, decision PackageDecision) (answer PackageAnswer, mine bool, err error)
+	// Question reads where the question stands (NotFound: never asked).
+	Question(ctx context.Context, organization identity.OrganizationID, approval identity.ApprovalID) (PackageAnswer, error)
+	// Withdraw closes the question if it is still open: the chat no longer
+	// decides it.
+	Withdraw(ctx context.Context, organization identity.OrganizationID, approval identity.ApprovalID) error
+	// Tell wakes the agent in the request's conversation with how it ended
+	// (once per attempt); an agent that left the dock is not woken.
+	Tell(ctx context.Context, organization identity.OrganizationID, request PackageRequest, text string) error
+}
+
 type Repository interface {
+	// CreatePackageRequest stores a pending request (Conflict while the
+	// agent has an open one; NotFound when it isn't hosted).
+	CreatePackageRequest(ctx context.Context, organization identity.OrganizationID, request PackageRequest) (PackageRequest, error)
+	PackageRequest(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID) (PackageRequest, error)
+	// PackageRequests lists requests newest first (at most MaxPackageRequests).
+	PackageRequests(ctx context.Context, organization identity.OrganizationID, filter PackageFilter) ([]PackageRequest, error)
+	// MovePackageRequest applies the move, or answers moved = false when the
+	// request is no longer where the move starts. Moving to building counts
+	// an attempt (Conflict while the agent has another open one).
+	MovePackageRequest(ctx context.Context, organization identity.OrganizationID, move PackageMove) (request PackageRequest, moved bool, err error)
+	// UnlinkPackageApproval: the question couldn't be asked in the chat, or
+	// was withdrawn; the request is decided in Seaport only.
+	UnlinkPackageApproval(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID) (PackageRequest, error)
+	// PackageRequestTold: the agent knows how that attempt ended.
+	PackageRequestTold(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID, attempt int) error
+	// UnfinishedPackageRequests are the open requests, and those ended since
+	// since whose agent wasn't told, of every organization (system:
+	// supervisor), with their Organization.
+	UnfinishedPackageRequests(ctx context.Context, since time.Time) ([]PackageRequest, error)
+
 	// Host upserts the agent's hosting and makes its slots 1..input.Slots,
 	// atomically, under the organization's hosting lock and the agent's
 	// row: at most maxSlots slots across the organization

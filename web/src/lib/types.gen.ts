@@ -11,6 +11,12 @@ export type Access = "auto" | "allow" | "deny"
 export type ActivityKind = "thought" | "message" | "tool"
 
 /**
+ * ApprovalKind says who a question is from: an agent's own ("") or one
+ * Seaport asks for it.
+ */
+export type ApprovalKind = "" | "packages"
+
+/**
  * ApprovalStatus is where an approval is.
  *
  * 	pending → answered | expired | cancelled
@@ -88,6 +94,18 @@ export type LoginState =
   | "failed"
 
 export type NotionVerificationState = "none" | "pending" | "verified"
+
+export type PackageRequests = "" | "platform" | "conversation"
+
+/** PackageState is where a package request stands. */
+export type PackageState =
+  | "pending"
+  | "building"
+  | "restarting"
+  | "done"
+  | "denied"
+  | "expired"
+  | "failed"
 
 /** ProvenanceKind says who wrote an entry. */
 export type ProvenanceKind = "agent" | "user"
@@ -284,6 +302,13 @@ export interface AgentProfile {
    */
   alarms: boolean
   /**
+   * PackageRequests: a hosted agent may ask for Debian packages in its
+   * machine (MCP request_packages; a person decides): "" never,
+   * PackagesPlatform decided in Seaport only, PackagesConversation also
+   * by whoever answers in the chat it asked in.
+   */
+  package_requests: PackageRequests
+  /**
    * Harness is the agent program (rness | claude-code; "" = not set):
    * a hosted agent's base image, a remote one's suggested command (the
    * connector warns when hello.agent doesn't match).
@@ -323,6 +348,7 @@ export interface Approval {
   id: ID
   conversation_id: ID
   agent_id: ID
+  kind: ApprovalKind
   /**
    * Delivery is the one the agent was working on when it asked (nil when
    * it was none that Seaport knows of).
@@ -1217,6 +1243,43 @@ export interface NotionWorkspace {
 }
 
 /**
+ * PackageRequest is a hosted agent asking for Debian packages in its
+ * machine. The row is the source of truth; the question in the chat, when
+ * the agent's config allows it, is one more way to answer it.
+ */
+export interface PackageRequest {
+  id: ID
+  agent_id: ID
+  agent_name: string
+  /**
+   * Conversation is where the agent was working when it asked (it is
+   * told there how the request ended).
+   */
+  conversation_id: ID
+  packages: string[]
+  reason: string
+  state: PackageState
+  /** Detail says why it failed. */
+  detail: string
+  /** UnknownPackage is the package that doesn't exist, when that is why. */
+  unknown_package: string
+  /** Log is the end of the failed build's output (MaxPackageLog). */
+  log: string
+  /** Approval is the question in the chat (nil: decided only in Seaport). */
+  approval_id?: ID
+  /** DecidedBy is the web user or, with DecidedInChat, the chat's sender. */
+  decided_by: string
+  decided_in_chat: boolean
+  decided_at?: string
+  /** ConfigVersion is the config version that has the packages (0: none). */
+  config_version: number
+  expires_at: string
+  created_at: string
+  updated_at: string
+  ended_at?: string
+}
+
+/**
  * Page is the pagination metadata echoed to clients: the effective
  * limit/offset after clamping plus the total match count.
  */
@@ -1819,6 +1882,7 @@ export interface WhatsAppSettings {
 export interface WireEvents {
   "agent.build": Build
   "agent.deleted": AgentDeleted
+  "agent.packages": PackageRequest
   "agent.takeover": TakeoverEvent
   "agent.updated": LibraryAgent
   "conversation.updated": Conversation

@@ -72,6 +72,7 @@
       "delivery_id": "00000000-0000-4000-8000-000000000006",
       "expires_at": "2030-01-02T03:30:00Z",
       "id": "00000000-0000-4000-8000-000000000008",
+      "kind": "",
       "options": [
         "Yes",
         "No"
@@ -93,6 +94,7 @@
           "delivery_id": "00000000-0000-4000-8000-000000000006",
           "expires_at": "2030-01-02T03:30:00Z",
           "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "",
           "options": [
             "Yes",
             "No"
@@ -193,6 +195,7 @@
         }
       ],
       "model": "opus",
+      "package_requests": "",
       "skills": [
         {
           "description": "Sort incoming tickets",
@@ -302,6 +305,7 @@
           "delivery_id": "00000000-0000-4000-8000-000000000006",
           "expires_at": "2030-01-02T03:30:00Z",
           "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "",
           "options": [
             "Yes",
             "No"
@@ -670,6 +674,31 @@
       "members": true,
       "remove": true
     },
+    "package_requests": {
+      "items": [
+        {
+          "agent_id": "00000000-0000-4000-8000-000000000005",
+          "agent_name": "support-bot",
+          "approval_id": "00000000-0000-4000-8000-000000000008",
+          "config_version": 0,
+          "conversation_id": "00000000-0000-4000-8000-000000000002",
+          "created_at": "2030-01-02T03:03:00Z",
+          "decided_by": "",
+          "decided_in_chat": false,
+          "detail": "",
+          "expires_at": "2030-01-02T03:30:00Z",
+          "id": "00000000-0000-4000-8000-000000000016",
+          "log": "",
+          "packages": [
+            "ffmpeg"
+          ],
+          "reason": "Convert the videos people send.",
+          "state": "pending",
+          "unknown_package": "",
+          "updated_at": "2030-01-02T03:03:00Z"
+        }
+      ]
+    },
     "schedule": {
       "agent_id": "00000000-0000-4000-8000-000000000005",
       "conversation_id": "00000000-0000-4000-8000-000000000002",
@@ -1025,6 +1054,27 @@
     "agent.deleted": {
       "id": "00000000-0000-4000-8000-000000000005"
     },
+    "agent.packages": {
+      "agent_id": "00000000-0000-4000-8000-000000000005",
+      "agent_name": "support-bot",
+      "approval_id": "00000000-0000-4000-8000-000000000008",
+      "config_version": 0,
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "created_at": "2030-01-02T03:03:00Z",
+      "decided_by": "",
+      "decided_in_chat": false,
+      "detail": "",
+      "expires_at": "2030-01-02T03:30:00Z",
+      "id": "00000000-0000-4000-8000-000000000016",
+      "log": "",
+      "packages": [
+        "ffmpeg"
+      ],
+      "reason": "Convert the videos people send.",
+      "state": "pending",
+      "unknown_package": "",
+      "updated_at": "2030-01-02T03:03:00Z"
+    },
     "agent.takeover": {
       "agent_id": "00000000-0000-4000-8000-000000000005",
       "asked_at": "2030-01-02T03:02:00Z",
@@ -1259,6 +1309,7 @@
       "delivery_id": "00000000-0000-4000-8000-000000000006",
       "expires_at": "2030-01-02T03:30:00Z",
       "id": "00000000-0000-4000-8000-000000000008",
+      "kind": "",
       "options": [
         "Yes",
         "No"

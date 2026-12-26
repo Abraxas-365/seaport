@@ -269,6 +269,9 @@ The machine's fields are described in [Agent config](agent-config.md).
 | Limit | Value | Constant | Configurable |
 | :--- | :--- | :--- | :--- |
 | Packages | 100 | `hosting.MaxPackages` | No |
+| Packages in one [request](../guides/hosting/package-requests.md) | 10 | `hosting.MaxRequestPackages` | No |
+| Reason of a package request | 500 characters | `hosting.MaxPackageReason` | No |
+| A package request waits for a decision | 24 h | `hosting.PackageRequestTTL` | No |
 | Setup script | 16384 bytes | `hosting.MaxSetup` | No |
 | Repos | 10 | `hosting.MaxRepos` | No |
 | Repo `on_start` | 4096 bytes | `hosting.MaxOnStart` | No |

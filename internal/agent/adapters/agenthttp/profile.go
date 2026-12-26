@@ -55,6 +55,9 @@ type profileRequest struct {
 	BrowserIgnoreHosts []string `json:"browser_ignore_hosts"`
 	// Alarms: the agent may set alarms for itself.
 	Alarms bool `json:"alarms"`
+	// PackageRequests: "", "platform" or "conversation" (who may approve
+	// the packages a hosted agent asks for).
+	PackageRequests string `json:"package_requests"`
 	// Harness: rness | claude-code ("" = not set).
 	Harness string `json:"harness"`
 	// Machine is how the agent runs when hosted (hosting.Machine; null =
@@ -82,7 +85,7 @@ func (h *Handler) saveProfile(c fiber.Ctx) error {
 	out, err := h.commands.SaveProfile(c.Context(), p.Organization, id, agent.SaveProfile{Base: req.Base,
 		Instructions: req.Instructions, Skills: req.Skills, MCPServers: req.MCPServers, Approve: req.Approve,
 		Model: req.Model, Effort: req.Effort, Browser: req.Browser, BrowserAssist: req.BrowserAssist, BrowserLink: req.BrowserLink,
-		BrowserDetect: req.BrowserDetect, BrowserIgnoreHosts: req.BrowserIgnoreHosts, Alarms: req.Alarms, Harness: req.Harness, Machine: req.Machine, CreatedBy: by})
+		BrowserDetect: req.BrowserDetect, BrowserIgnoreHosts: req.BrowserIgnoreHosts, Alarms: req.Alarms, PackageRequests: req.PackageRequests, Harness: req.Harness, Machine: req.Machine, CreatedBy: by})
 	if err != nil {
 		return err
 	}

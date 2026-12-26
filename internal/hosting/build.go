@@ -26,6 +26,10 @@ const (
 	LabelDigest       = "io.seaport.digest"
 )
 
+// BuildInterrupted is the detail of a build whose port stopped meanwhile:
+// it says nothing about the machine, so it is simply built again.
+const BuildInterrupted = "the port stopped during the build; build again"
+
 // MaxBuildLog bounds the build log kept (its tail).
 const MaxBuildLog = 256 << 10
 

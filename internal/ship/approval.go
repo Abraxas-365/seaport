@@ -37,6 +37,27 @@ func (s ApprovalStatus) Valid() bool {
 	return false
 }
 
+// ApprovalKind says who a question is from: an agent's own ("") or one
+// Seaport asks for it.
+type ApprovalKind string
+
+const (
+	// ApprovalAgent is an agent's own question (ask_approval).
+	ApprovalAgent ApprovalKind = ""
+	// ApprovalPackages is the chat side of a hosted agent's package request
+	// (hosting.PackageRequest). Installing changes the agent's config, more
+	// than ships:write may, so the approvals routes neither answer nor
+	// cancel it, and hosting tells the agent how it ended.
+	ApprovalPackages ApprovalKind = "packages"
+)
+
+// The options of an ApprovalPackages question (Spanish, like the card's
+// trailer: people read them on the channel).
+const (
+	PackagesInstall = "Instalar"
+	PackagesDeny    = "No instalar"
+)
+
 // Approval limits.
 const (
 	// ApprovalTTL is how long a question waits for its answer by default
@@ -78,18 +99,21 @@ const (
 	// SystemBrowser wakes an agent whose browser takeover a person ended
 	// (shipsvc.Takeovers).
 	SystemBrowser = "system:browser"
+	// SystemPackages tells an agent how its package request ended
+	// (shipsvc.Packages).
+	SystemPackages = "system:packages"
 	// SystemSchedule is the sender of a schedule's message (equal to
 	// schedule.SenderID, checked by a test).
 	SystemSchedule = "system:schedule"
 )
 
 // FromSeaport: the message was put in the conversation by Seaport itself (a
-// schedule, an approval's answer, a browser takeover), not by the outside
+// schedule, an approval's answer, a browser takeover, a package request), not by the outside
 // world. Not every "system:" sender is: a dock's channel may name its own
 // (Datadog's alerts come from system:datadog).
 func FromSeaport(senderID string) bool {
 	switch senderID {
-	case SystemSchedule, SystemApproval, SystemBrowser:
+	case SystemSchedule, SystemApproval, SystemBrowser, SystemPackages:
 		return true
 	}
 	return false
@@ -101,6 +125,7 @@ type Approval struct {
 	Organization identity.OrganizationID `db:"organization_id" json:"-"`
 	Conversation identity.ConversationID `db:"conversation_id" json:"conversation_id"`
 	Agent        identity.AgentID        `db:"agent_id" json:"agent_id"`
+	Kind         ApprovalKind            `db:"kind" json:"kind"`
 	// Delivery is the one the agent was working on when it asked (nil when
 	// it was none that Seaport knows of).
 	Delivery *identity.DeliveryID `db:"delivery_id" json:"delivery_id,omitempty"`

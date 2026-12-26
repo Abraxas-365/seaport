@@ -1,6 +1,7 @@
-import { AlertCircle, Bot, CalendarClock, Check, CheckCheck, Clock, Hand, Hourglass } from "lucide-react"
+import { AlertCircle, Bot, CalendarClock, Check, CheckCheck, Clock, Hand, Hourglass, PackagePlus } from "lucide-react"
 
 import { formatFull, formatTime } from "@/lib/format"
+import { packageNotice } from "@/lib/package-notice"
 import type { Ship } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -80,6 +81,7 @@ export function ShipBubble({
   const system = ship.sender_id.startsWith("system:")
   const held = ship.status === "held"
   const failed = ship.status === "failed"
+  const notice = packageNotice(ship)
   return (
     <div
       data-slot="ship-bubble"
@@ -99,17 +101,32 @@ export function ShipBubble({
       >
         {(showSender || system) && !out && ship.sender_name && (
           <div className="mb-0.5 flex items-center gap-1 text-xs font-semibold text-primary">
-            {system && <CalendarClock className="size-3 shrink-0" aria-label="Mensaje programado" />}
+            {system &&
+              (notice ? (
+                <PackagePlus className="size-3 shrink-0" aria-label="Aviso de programas" />
+              ) : (
+                <CalendarClock className="size-3 shrink-0" aria-label="Mensaje programado" />
+              ))}
             <span className="min-w-0 truncate">{ship.sender_name}</span>
           </div>
         )}
         {ship.attachments && ship.attachments.length > 0 && <ShipAttachments attachments={ship.attachments} />}
-        {ship.text &&
+        {notice ? (
+          <>
+            <p className="break-words">{notice}</p>
+            <details className="mt-0.5 text-xs text-muted-foreground">
+              <summary className="cursor-pointer hover:text-foreground">Lo que leyó el agente</summary>
+              <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{ship.text}</p>
+            </details>
+          </>
+        ) : (
+          ship.text &&
           (markdown ? (
             <Markdown text={ship.text} />
           ) : (
             <p className="break-words whitespace-pre-wrap [overflow-wrap:anywhere]">{ship.text}</p>
-          ))}
+          ))
+        )}
         {held && ship.hold_reason && (
           <p className="mt-1 text-[0.7rem] text-warning">{holdLabel[ship.hold_reason] ?? ship.hold_reason}</p>
         )}

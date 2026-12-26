@@ -19,6 +19,7 @@ import type {
   EventType,
   Hosted,
   InboxItem,
+  PackageRequest,
   Paginated,
   Ship,
   Turn,
@@ -227,6 +228,27 @@ describe("ship events", () => {
     expect(list.items).toHaveLength(1)
     expect(list.items[0]).toMatchObject({ id: a.id, status: "answered", answer: a.answer })
     expect(list.page.total).toBe(1)
+  })
+})
+
+describe("agent.packages", () => {
+  const seedList = (items: PackageRequest[]) => seed(keys.packages, { items })
+  const list = () => qc.getQueryData<{ items: PackageRequest[] }>(keys.packages)!.items
+
+  it("adds a request, then updates it in place", () => {
+    seedList([])
+    const r = eventData("agent.packages")
+    apply("agent.packages")
+    apply("agent.packages", { ...r, state: "building", updated_at: "2030-01-02T03:05:00Z" })
+    expect(list()).toHaveLength(1)
+    expect(list()[0]).toMatchObject({ id: r.id, state: "building" })
+  })
+
+  it("keeps the newer state when an older event arrives late", () => {
+    const r = eventData("agent.packages")
+    seedList([{ ...r, state: "building", updated_at: "2030-01-02T03:05:00Z" }])
+    apply("agent.packages", r)
+    expect(list()[0].state).toBe("building")
   })
 })
 

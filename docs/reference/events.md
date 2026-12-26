@@ -105,6 +105,7 @@ The `data` of every event is JSON. The payload types are the same objects the ma
 | `vault.updated` | `seaport:vaults:read` | Vault | A vault's title or description changed, or a grant to an agent or a dock was added, changed or removed. Refetch the vault for its grants. |
 | `vault.deleted` | `seaport:vaults:read` | Vault | A vault was deleted, as it was. |
 | `vault.entry` | `seaport:vaults:read` | `{"vault_id","entry_id","name","version","deleted","provenance"}` | An entry was saved (by a person or an agent), reverted or deleted; `deleted` is true when it is gone and `version` is its last. |
+| `agent.packages` | `seaport:agents:read` | [Package request](http-api.md#package-requests) | An agent asked for packages, or its request was decided or moved on. |
 | `agent.build` | `seaport:hosting:read` | Build, without its log | The build of an agent's machine started, finished or failed. |
 
 Two more event names are part of the stream protocol itself and aren't in the permission table: `ready` and `reset`.

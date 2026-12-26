@@ -24,6 +24,7 @@ export function configYaml(c: ProfileInput): string {
     browser_detect: c.browser_detect,
     browser_ignore_hosts: c.browser_ignore_hosts,
     alarms: c.alarms,
+    package_requests: c.package_requests,
     machine,
   } as unknown as Record<string, Value>
   return lines(doc, 0).join("\n") + "\n"

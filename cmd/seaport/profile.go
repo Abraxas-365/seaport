@@ -44,6 +44,9 @@ type profileFile struct {
 	BrowserIgnoreHosts []string `json:"browser_ignore_hosts"`
 	// Alarms: the agent may set alarms for itself.
 	Alarms bool `json:"alarms"`
+	// PackageRequests: a hosted agent may ask for Debian packages ("",
+	// platform: approved in the web; conversation: in the chat too).
+	PackageRequests string `json:"package_requests"`
 }
 
 // profileCmd is `seaport agents profile [show|set|versions] <agent> ...`.
@@ -127,13 +130,14 @@ func setProfile(ctx context.Context, a *admin, ag agent.Agent, base string, args
 	detect := fs.String("browser-detect", "", "on|off: the connector detects sign-in, captcha and 2FA pages and asks the takeover itself")
 	ignore := fs.String("browser-ignore", "", "comma-separated sites the detector leaves alone (\"none\" clears)")
 	alarms := fs.String("alarms", "", "on|off: the agent may set alarms for itself (set_alarm: wake it later in a conversation)")
+	packages := fs.String("package-requests", "", "whether a hosted agent may ask for Debian packages, and where a person approves: none|platform (the web)|conversation (the same chat too: anyone in it)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if len(set) == 0 {
-		return errx.Validation("nothing to change: -f, -instructions-file, -skills-dir, -skill, -rm-skill, -approve, -model, -effort, -browser, -browser-assist, -browser-link, -browser-detect, -browser-ignore or -alarms")
+		return errx.Validation("nothing to change: -f, -instructions-file, -skills-dir, -skill, -rm-skill, -approve, -model, -effort, -browser, -browser-assist, -browser-link, -browser-detect, -browser-ignore, -alarms or -package-requests")
 	}
 	// Start from the current profile (with skill bodies): flags edit it.
 	var cur agent.Profile
@@ -240,6 +244,9 @@ func setProfile(ctx context.Context, a *admin, ag agent.Agent, base string, args
 		default:
 			return errx.InvalidField("alarms", "-alarms must be on or off")
 		}
+	}
+	if set["package-requests"] {
+		p.PackageRequests = cleared(*packages)
 	}
 	if set["browser-ignore"] {
 		p.BrowserIgnoreHosts = []string{}
@@ -352,7 +359,8 @@ func readSecret(name string) (string, error) {
 func fileOf(p agent.Profile) profileFile {
 	return profileFile{Instructions: p.Instructions, Skills: p.Skills, MCPServers: p.MCPServers,
 		Approve: p.Approve, Model: p.Model, Effort: p.Effort, Browser: p.Browser, BrowserAssist: p.BrowserAssist, BrowserLink: p.BrowserLink,
-		BrowserDetect: p.BrowserDetect, BrowserIgnoreHosts: p.BrowserIgnoreHosts, Alarms: p.Alarms}
+		BrowserDetect: p.BrowserDetect, BrowserIgnoreHosts: p.BrowserIgnoreHosts, Alarms: p.Alarms,
+		PackageRequests: p.PackageRequests}
 }
 
 func printProfile(name string, p agent.Profile) {
@@ -361,7 +369,7 @@ func printProfile(name string, p agent.Profile) {
 		return
 	}
 	fmt.Fprintf(stdout, "agent %s, profile v%d (%s, %s)\n", name, p.Version, p.CreatedBy, p.CreatedAt.Local().Format("2006-01-02 15:04"))
-	fmt.Fprintf(stdout, "approve: %s  model: %s  effort: %s  browser: %s  browser-assist: %s  browser-link: %s  browser-detect: %s  browser-ignore: %s  alarms: %s\n", orDash(p.Approve, "connector"), orDash(p.Model, "harness default"), orDash(p.Effort, "harness default"), onOff(p.Browser), orDash(p.BrowserAssist, "nobody"), orDash(p.BrowserLink, "none"), onOff(p.BrowserDetect), orDash(strings.Join(p.BrowserIgnoreHosts, ","), "none"), onOff(p.Alarms))
+	fmt.Fprintf(stdout, "approve: %s  model: %s  effort: %s  browser: %s  browser-assist: %s  browser-link: %s  browser-detect: %s  browser-ignore: %s  alarms: %s  package-requests: %s\n", orDash(p.Approve, "connector"), orDash(p.Model, "harness default"), orDash(p.Effort, "harness default"), onOff(p.Browser), orDash(p.BrowserAssist, "nobody"), orDash(p.BrowserLink, "none"), onOff(p.BrowserDetect), orDash(strings.Join(p.BrowserIgnoreHosts, ","), "none"), onOff(p.Alarms), orDash(p.PackageRequests, "none"))
 	fmt.Fprintf(stdout, "\ninstructions (%d chars):\n", len(p.Instructions))
 	if p.Instructions == "" {
 		fmt.Fprintln(stdout, "  -")

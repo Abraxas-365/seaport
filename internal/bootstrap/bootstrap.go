@@ -337,6 +337,8 @@ func Build(ctx context.Context, cfg config.Server, opts Options) (*App, error) {
 	}
 	notify.bind(hosted)
 	hosted.Service.BindAlerts(alerter{docks: docks.Service, ships: ships.Service}, cfg.PublicURL, opts.AlertEvery)
+	hosted.Service.BindPackages(ships.Service.Packages(), agents.Service)
+	crew.BindPackages(hosted.Service)
 	agents.Service.BindMachines(hosted.Service)
 	agents.Service.BindHosting(hosted.Service)
 	done := make(chan struct{})

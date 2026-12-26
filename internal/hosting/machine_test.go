@@ -27,6 +27,8 @@ func TestSpecValidate(t *testing.T) {
 		"no harness":     func(s *hosting.Spec) { s.Harness = "" },
 		"image":          func(s *hosting.Spec) { s.Image = "Not An Image" },
 		"package":        func(s *hosting.Spec) { s.Packages = []string{"jq; rm -rf /"} },
+		"package minus":  func(s *hosting.Spec) { s.Packages = []string{"curl-"} },
+		"version minus":  func(s *hosting.Spec) { s.Packages = []string{"curl=1.0-"} },
 		"http repo":      func(s *hosting.Spec) { s.Repos = []hosting.Repo{{URL: "http://github.com/a/b"}} },
 		"repo userinfo":  func(s *hosting.Spec) { s.Repos = []hosting.Repo{{URL: "https://x:y@github.com/a/b"}} },
 		"repo ref":       func(s *hosting.Spec) { s.Repos = []hosting.Repo{{URL: "https://github.com/a/b", Ref: "../x"}} },

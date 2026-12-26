@@ -58,6 +58,13 @@ describe("ShipBubble", () => {
     expect(screen.getByText("@support-bot")).toBeInTheDocument()
   })
 
+  it("tells people how a package request ended, not the agent's own notice", () => {
+    bubble({ ...apiData<Ship>("ship_in"), sender_id: "system:packages", sender_name: "Seaport", text: "@worker [packages] installed: ffmpeg. You were restarted." })
+    expect(screen.getByText("Se instaló ffmpeg.")).toBeInTheDocument()
+    expect(screen.getByLabelText("Aviso de programas")).toBeInTheDocument()
+    expect(screen.getByText("Lo que leyó el agente")).toBeInTheDocument()
+  })
+
   it("flags a failed send", () => {
     bubble({ ...apiData<Ship>("ship_out"), status: "failed", error: "channel down" })
     expect(screen.getByText("no se envió")).toBeInTheDocument()

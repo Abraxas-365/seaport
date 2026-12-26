@@ -236,6 +236,7 @@ export const emptyConfig: ProfileInput = {
   browser_detect: false,
   browser_ignore_hosts: [],
   alarms: false,
+  package_requests: "",
   harness: "",
   machine: null,
 }

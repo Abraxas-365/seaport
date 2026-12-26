@@ -5,6 +5,7 @@ import type {
   BuildState,
   CustomsStatus,
   DockStatus,
+  PackageState,
   ShipStatus,
   SlotState,
   ToolStatus,
@@ -175,6 +176,17 @@ export const approvalLabel: Record<ApprovalStatus, string> = {
   answered: "Respondida",
   cancelled: "Cancelada",
   expired: "Venció",
+}
+
+/** An agent's package request (pending = waiting on someone). */
+export const packagesTone: Record<PackageState, Tone> = {
+  pending: "warning",
+  building: "info",
+  restarting: "info",
+  done: "success",
+  denied: "neutral",
+  expired: "neutral",
+  failed: "danger",
 }
 
 export const toolLabel: Record<ToolStatus, string> = {
