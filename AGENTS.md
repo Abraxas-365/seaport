@@ -223,7 +223,8 @@ web/                  React SPA, embedded (web.Dist) and served by httpx.SPA at 
   systemprompt, steer, http, modes, options), so no fake harness binary or
   network is needed. Chat text is echoed as `echo: <text>`; a message may
   carry directives (`hold:` blocks until a gate file, `tool:`, `ask: q|A|B`,
-  `fail:`). Its `ask_approval` goes through `POST /crew/approvals` (the echo
+  `fail:`, `signout:` fails as rness does without its sign-in, `crash:` exits
+  the process mid-turn). Its `ask_approval` goes through `POST /crew/approvals` (the echo
   agent has no MCP client; the MCP tool is covered by the MCP e2e tests).
 - Vendor SDKs stay in their adapter: whatsmeow → `dockwa`, MCP SDK →
   `crewmcp`, ACP SDK → `connector`, `coder/websocket` → `connector`, Fiber's
@@ -847,7 +848,21 @@ net/http mux; only `/healthz` answers 405.
   auth status`; `rness auth status --json`, counting only Anthropic: its
   `ANTHROPIC_API_KEY` env, else unexpired-or-refreshable `anthropic`
   OAuth tokens), and restarts the harness on
-  each new sign-in mark. `StartLogin` (one live per slot in `slot_logins`,
+  each new sign-in mark. rness's status counts a revoked or expired
+  refresh token as refreshable, so a turn whose ACP error is a harness's
+  lost-sign-in text (`connector.lostSignInLines`) or `auth_required`
+  (`lostSignIn`; the turn's error only, never log lines: a chat message
+  could carry the text) calls `Config.SignInLost` (= `signInLost`; a
+  harness started before the latest sign-in mark is ignored, it still
+  holds the old tokens): it
+  writes `connector/signed-out` in the state volume, after which
+  `harnessAccount` reads a `claude.ai` account as signed out until a newer
+  sign-in mark (`signInGone`), and asks again; still signed out (no key
+  fallback), `Run` drops the connection (deliveries released) and returns
+  `ErrSignedOut`, and `Hosted` goes back to `waitSignedIn`. A harness
+  process that exits makes `session` drop its connection too and `Run`
+  start it again (`errAgentExited`, backoff `harnessRestartMin`..`Max`).
+  `StartLogin` (one live per slot in `slot_logins`,
   keyed by the slot's run) runs `seaport agent-login` in the slot through
   `Runtime.Exec` (uid 1000) in a background relay of the process that
   started it: it takes only a Claude OAuth URL from the output

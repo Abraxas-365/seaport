@@ -57,6 +57,60 @@ type Agent struct {
 	// jobs is the work in flight and the browser's state, shared by every
 	// connection of this harness (table()).
 	jobs *jobTable
+	// signedOut is closed once the harness lost its sign-in and
+	// Config.SignInLost recorded it (SignedOut); lost guards it.
+	signedOut chan struct{}
+	lost      bool
+	checking  bool
+	// started is when the harness process started.
+	started time.Time
+}
+
+// SignedOut is closed when the harness lost its sign-in (only with
+// Config.SignInLost).
+func (a *Agent) SignedOut() <-chan struct{} { return a.signedOut }
+
+// signInCheck bounds Config.SignInLost (it fetches the kit and asks the
+// harness's status).
+const signInCheck = time.Minute
+
+// lostSignIn asks Config.SignInLost to record that the harness's sign-in
+// is gone and, when it does, closes SignedOut. One check at a time; none
+// after the first that recorded it.
+func (a *Agent) lostSignIn(ctx context.Context) {
+	if a.cfg.SignInLost == nil {
+		return
+	}
+	a.mu.Lock()
+	if a.lost || a.checking {
+		a.mu.Unlock()
+		return
+	}
+	a.checking = true
+	a.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signInCheck)
+	lost := a.cfg.SignInLost(ctx, a.started)
+	cancel()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.checking = false
+	if lost && !a.lost {
+		a.lost = true
+		close(a.signedOut)
+	}
+}
+
+// ExitState describes how the harness process ended ("" while it runs).
+func (a *Agent) ExitState() string {
+	select {
+	case <-a.done:
+	default:
+		return ""
+	}
+	if a.cmd.ProcessState == nil {
+		return ""
+	}
+	return a.cmd.ProcessState.String()
 }
 
 // table is the harness's job table (made on first use).
@@ -92,6 +146,10 @@ func (a *Agent) succeeded() {
 func StartAgent(ctx context.Context, cfg Config, kit *agent.Kit, browser *Browser) (*Agent, error) {
 	cmd := exec.Command(cfg.Command[0], cfg.Command[1:]...)
 	cmd.Dir = cfg.Cwd
+	a := &Agent{cfg: cfg, kit: kit, cmd: cmd, browser: browser, done: make(chan struct{}), wire: &wire{},
+		sessions: map[string]savedSession{}, open: map[string]acp.SessionId{},
+		opening: map[string]*sync.Mutex{}, answers: map[acp.SessionId]*strings.Builder{},
+		feeds: map[acp.SessionId]*feed{}, briefs: map[acp.SessionId]brief{}, signedOut: make(chan struct{})}
 	cmd.Stderr = os.Stderr
 	cmd.Env = os.Environ()
 	// The agent's own tools (`seaport reply -file`, `seaport github-token`)
@@ -131,10 +189,7 @@ func StartAgent(ctx context.Context, cfg Config, kit *agent.Kit, browser *Browse
 	if err := cmd.Start(); err != nil {
 		return nil, errx.Wrap(err, "start agent "+cfg.Command[0], errx.TypeValidation)
 	}
-	a := &Agent{cfg: cfg, kit: kit, cmd: cmd, browser: browser, done: make(chan struct{}), wire: &wire{},
-		sessions: map[string]savedSession{}, open: map[string]acp.SessionId{},
-		opening: map[string]*sync.Mutex{}, answers: map[acp.SessionId]*strings.Builder{},
-		feeds: map[acp.SessionId]*feed{}, briefs: map[acp.SessionId]brief{}}
+	a.started = time.Now()
 	a.approve = cfg.Approve
 	if kit != nil {
 		a.wire.prompt = strings.TrimSpace(kit.Instructions)
@@ -251,6 +306,9 @@ func (a *Agent) Prompt(ctx context.Context, thread identity.ThreadID, text strin
 	if err != nil {
 		if ctx.Err() != nil {
 			_ = a.conn.Cancel(context.WithoutCancel(ctx), acp.CancelNotification{SessionId: sid})
+		}
+		if lostSignIn(err) {
+			a.lostSignIn(ctx)
 		}
 		return "", errx.Wrap(err, "agent prompt", errx.TypeExternal)
 	}

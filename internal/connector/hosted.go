@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -104,13 +105,6 @@ func Hosted(ctx context.Context, cfg HostedConfig) error {
 			return err
 		}
 	}
-	var reload <-chan struct{}
-	if ws.SignIn {
-		if err := waitSignedIn(ctx, cfg); err != nil {
-			return nil // ctx ended
-		}
-		reload = watchSignIns(ctx, cfg)
-	}
 	relay, err := startRelay(ctx, cfg.Server)
 	if err != nil {
 		return err
@@ -120,20 +114,38 @@ func Hosted(ctx context.Context, cfg HostedConfig) error {
 	if concurrency <= 0 { // an older port
 		concurrency = hosting.DefaultConcurrency
 	}
-	err = Run(ctx, Config{
-		Reload: reload,
-		Server: cfg.Server, Token: cfg.Token, AgentName: cfg.Slot, Concurrency: concurrency, Deliver: DeliverSteer,
-		Mode: h.mode, Cwd: cfg.Workspace, Command: h.command, SessionMeta: h.meta, Workdir: trees.dir, MCPURL: relay + "/mcp",
-		SessionsFile: filepath.Join(cfg.State, "connector", "sessions.json"),
-		Protect:      protected(), KitEnv: true,
-		Browser: ws.Browser, State: cfg.State,
-		Disk: diskNote(ws.Persistent, len(ws.Repos) == 0),
-	})
-	if errx.IsType(err, errx.TypeAuthorization) {
-		slog.Warn("the port refused this slot's token; stopping", "err", err)
-		return nil
+	for {
+		var reload <-chan struct{}
+		var lost func(context.Context, time.Time) bool
+		rctx, stop := context.WithCancel(ctx)
+		if ws.SignIn {
+			if err := waitSignedIn(rctx, cfg); err != nil {
+				stop()
+				return nil // ctx ended
+			}
+			reload = watchSignIns(rctx, cfg)
+			lost = signInLost(cfg)
+		}
+		err = Run(rctx, Config{
+			Reload: reload, SignInLost: lost,
+			Server: cfg.Server, Token: cfg.Token, AgentName: cfg.Slot, Concurrency: concurrency, Deliver: DeliverSteer,
+			Mode: h.mode, Cwd: cfg.Workspace, Command: h.command, SessionMeta: h.meta, Workdir: trees.dir, MCPURL: relay + "/mcp",
+			SessionsFile: filepath.Join(cfg.State, "connector", "sessions.json"),
+			Protect:      protected(), KitEnv: true,
+			Browser: ws.Browser, State: cfg.State,
+			Disk: diskNote(ws.Persistent, len(ws.Repos) == 0),
+		})
+		stop()
+		if errors.Is(err, ErrSignedOut) {
+			// back to waiting for a sign-in, taking no work meanwhile
+			continue
+		}
+		if errx.IsType(err, errx.TypeAuthorization) {
+			slog.Warn("the port refused this slot's token; stopping", "err", err)
+			return nil
+		}
+		return err
 	}
-	return err
 }
 
 // relayed are the port's paths the harness reaches through the relay.

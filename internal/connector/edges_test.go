@@ -22,6 +22,7 @@ import (
 	"github.com/Abraxas-365/seaport/internal/hosting"
 	"github.com/Abraxas-365/seaport/internal/identity"
 	"github.com/Abraxas-365/seaport/internal/ship"
+	acp "github.com/coder/acp-go-sdk"
 )
 
 // fakeClaude puts a `claude` script first on PATH that prints out and
@@ -114,6 +115,71 @@ func TestRnessAccount(t *testing.T) {
 		}
 		if raw, _ := os.ReadFile(args); strings.TrimSpace(string(raw)) != "auth status --json" {
 			t.Errorf("%s: rness ran with %q", c.name, raw)
+		}
+	}
+}
+
+// A sign-in the harness lost reads as signed out (its own status still
+// counts the stored tokens) until a newer sign-in from Seaport; a key in
+// its environment still signs it in.
+func TestLostSignInReadsSignedOut(t *testing.T) {
+	ctx := context.Background()
+	cfg := HostedConfig{Harness: hosting.HarnessRness, State: t.TempDir()}
+	signedIn := `{"credentials":[{"name":"anthropic","api_key":false,"oauth":{"expired":true,"refreshable":true,"subscription":"max"}}],"env":[]}`
+	fakeHarness(t, "rness", signedIn, 0)
+	if acc, err := harnessAccount(ctx, cfg, os.Environ()); err != nil || !acc.LoggedIn {
+		t.Fatalf("before: %+v %v", acc, err)
+	}
+	if !signInLost(cfg)(ctx, time.Now()) {
+		t.Fatal("a lost subscription must be confirmed")
+	}
+	if acc, err := harnessAccount(ctx, cfg, os.Environ()); err != nil || acc.LoggedIn || !acc.Supported || acc.Method != "none" {
+		t.Fatalf("lost: %+v %v", acc, err)
+	}
+	// a sign-in from Seaport afterwards counts again
+	time.Sleep(10 * time.Millisecond)
+	before := time.Now().Add(-time.Second) // a harness started before it
+	if err := markSignedIn(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if acc, err := harnessAccount(ctx, cfg, os.Environ()); err != nil || !acc.LoggedIn {
+		t.Fatalf("signed in again: %+v %v", acc, err)
+	}
+	// the old harness's failures (it still has the old tokens) don't undo it
+	if signInLost(cfg)(ctx, before) {
+		t.Fatal("a harness started before the sign-in can't lose it")
+	}
+	if acc, err := harnessAccount(ctx, cfg, os.Environ()); err != nil || !acc.LoggedIn {
+		t.Fatalf("after an old harness's failure: %+v %v", acc, err)
+	}
+	// with a key, losing the subscription changes nothing
+	fakeHarness(t, "rness", `{"credentials":[],"env":[{"provider":"anthropic","env":"ANTHROPIC_API_KEY","set":true}]}`, 0)
+	if signInLost(cfg)(ctx, time.Now()) {
+		t.Fatal("a slot with a key is still signed in")
+	}
+	if _, err := os.Stat(filepath.Join(cfg.State, signedOutMark)); err == nil {
+		t.Fatal("the mark must go when the harness is still signed in")
+	}
+}
+
+// The harnesses' lost sign-in answers are recognized (text or ACP's
+// auth_required); other failures are not.
+func TestLostSignInErrors(t *testing.T) {
+	for _, s := range []string{
+		"turn failed: model failed after 3 attempts: refresh token revoked or already used: run `rness auth login` (http 400 Bad Request: invalid_grant)",
+		"API Error: 401 · Please run /login",
+		"OAuth token has expired. Please obtain a new token or refresh your existing token.",
+	} {
+		if !lostSignIn(acp.NewInternalError(map[string]any{"error": s})) {
+			t.Errorf("not recognized: %q", s)
+		}
+	}
+	if !lostSignIn(errx.Wrap(acp.NewAuthRequired(nil), "agent prompt", errx.TypeExternal)) {
+		t.Error("auth_required not recognized")
+	}
+	for _, s := range []string{"the echo agent was told to fail", "rate limited (429)", "refresh token rejected (invalid_grant)"} {
+		if lostSignIn(acp.NewInternalError(map[string]any{"error": s})) {
+			t.Errorf("wrongly recognized: %q", s)
 		}
 	}
 }

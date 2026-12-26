@@ -76,14 +76,14 @@ func TestLostConnectionsAreRetried(t *testing.T) {
 	}
 }
 
-// An agent that exited ends the connector with an error.
+// An agent that exited ends the connection loop (Run starts it again).
 func TestAgentExitStopsReconnecting(t *testing.T) {
 	done := make(chan struct{})
 	close(done)
 	err := keepConnected(context.Background(), done, time.Millisecond, func(context.Context) error {
 		return errors.New("lost")
 	})
-	if err == nil || !strings.Contains(err.Error(), "agent process exited") {
+	if !errors.Is(err, errAgentExited) {
 		t.Fatalf("err = %v", err)
 	}
 }

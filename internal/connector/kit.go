@@ -20,6 +20,15 @@ import (
 // the harness again with the new one.
 var errRestart = errors.New("agent profile changed")
 
+// errAgentExited: the harness process ended while the connector was
+// running (killed for memory, crashed); Run starts it again.
+var errAgentExited = errors.New("agent process exited")
+
+// ErrSignedOut ends Run when the harness lost its sign-in (a revoked or
+// expired subscription) and Config.SignInLost recorded it: a hosted slot
+// stops taking work until someone signs it in again.
+var ErrSignedOut = errors.New("the agent lost its sign-in")
+
 // fetchKit gets the agent's kit (GET /crew/profile): its profile and
 // secrets. nil, nil: the port predates profiles (no such route). A refused
 // credential or agent is an authorization error (the connector stops);

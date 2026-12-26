@@ -84,19 +84,40 @@ type Config struct {
 	// workspace; see diskNote). "" on a person's machine: the disk is
 	// theirs, nothing to tell.
 	Disk string
+	// SignInLost, when set, is called after a turn failed because the
+	// harness isn't signed in any more (a revoked or expired
+	// subscription: see signInLost), with when the harness started. It
+	// records that and answers whether the harness now reads as signed
+	// out; then Run stops taking work and returns ErrSignedOut (a hosted
+	// slot waits for a new sign-in). nil: the failure is retried like any
+	// other (a person's own machine).
+	SignInLost func(context.Context, time.Time) bool
 }
+
+// Harness restarts after it exits on its own: waiting from
+// harnessRestartMin, doubling up to harnessRestartMax; back to the
+// minimum after a harness that ran harnessRestartReset.
+const (
+	harnessRestartMin   = time.Second
+	harnessRestartMax   = time.Minute
+	harnessRestartReset = 5 * time.Minute
+)
 
 // Run fetches the agent's kit (profile and secrets), starts the harness
 // with it, connects to the port and keeps the agent working until ctx
 // ends, reconnecting with backoff. When the profile changes it finishes
-// the work in flight, then starts the harness again with the new kit. A
-// refused credential ends it: a revoked, expired or wrong crew token, or
-// a hello the port refuses (an agent the token isn't for, or none named),
-// never starts working again.
+// the work in flight, then starts the harness again with the new kit; a
+// harness that exits on its own is started again too (after a backoff),
+// its work in flight released. A refused credential ends it: a revoked,
+// expired or wrong crew token, or a hello the port refuses (an agent the
+// token isn't for, or none named), never starts working again. With
+// Config.SignInLost, a harness that lost its sign-in ends it with
+// ErrSignedOut.
 func Run(ctx context.Context, cfg Config) error {
 	if len(cfg.Command) == 0 {
 		return errx.Validation("an agent command is required: seaport connect -- rness --acp")
 	}
+	wait := harnessRestartMin
 	for {
 		kit, err := fetchKitRetrying(ctx, cfg)
 		if err != nil {
@@ -119,15 +140,29 @@ func Run(ctx context.Context, cfg Config) error {
 			det := newDetector(cfg, kit, agent.table())
 			go watchPages(ctx, browser, func(h pageHit) { det.hit(ctx, h) })
 		}
+		started := time.Now()
 		err = keepConnected(ctx, agent.Done(), time.Second, func(ctx context.Context) error {
 			return session(ctx, cfg, agent)
 		})
 		agent.Stop()
 		browser.Stop()
-		if !errors.Is(err, errRestart) {
+		switch {
+		case errors.Is(err, errRestart):
+			slog.Info("agent profile changed; restarting the agent with it")
+		case errors.Is(err, errAgentExited):
+			if time.Since(started) > harnessRestartReset {
+				wait = harnessRestartMin
+			}
+			slog.Error("the agent process exited; starting it again", "exit", agent.ExitState(), "in", wait)
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+				return nil
+			}
+			wait = min(wait*2, harnessRestartMax)
+		default:
 			return err
 		}
-		slog.Info("agent profile changed; restarting the agent with it")
 	}
 }
 
@@ -148,7 +183,8 @@ func browserFor(ctx context.Context, cfg Config, kit *agent.Kit) (*Browser, erro
 // keepConnected runs connect again after each lost connection, waiting
 // first (doubling from backoff up to 30 s; back to backoff after a
 // connection that lasted a minute). It returns nil when ctx ends, and an
-// error when the agent exits or the port refuses the credential.
+// error when the agent exits (errAgentExited), loses its sign-in
+// (ErrSignedOut) or the port refuses the credential.
 func keepConnected(ctx context.Context, agentDone <-chan struct{}, backoff time.Duration, connect func(context.Context) error) error {
 	first := backoff
 	for {
@@ -159,10 +195,10 @@ func keepConnected(ctx context.Context, agentDone <-chan struct{}, backoff time.
 		}
 		select {
 		case <-agentDone:
-			return errx.Internal("agent process exited")
+			return errAgentExited
 		default:
 		}
-		if errx.IsType(err, errx.TypeAuthorization) || errors.Is(err, errRestart) {
+		if errx.IsType(err, errx.TypeAuthorization) || errors.Is(err, errRestart) || errors.Is(err, ErrSignedOut) {
 			return err
 		}
 		if time.Since(started) > time.Minute {
@@ -330,11 +366,23 @@ func session(ctx context.Context, cfg Config, agent *Agent) error {
 			}
 		}()
 	}
+	// A harness that dies, or loses its sign-in, ends the connection: its
+	// deliveries go back to the port (released on disconnect) instead of
+	// failing turn after turn on a dead process.
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-agent.Done():
+			cancelCause(errAgentExited)
+		case <-agent.SignedOut():
+			cancelCause(ErrSignedOut)
+		}
+	}()
 	for {
 		_, raw, err := ws.Read(ctx)
 		if err != nil {
-			if errors.Is(context.Cause(ctx), errRestart) {
-				return errRestart
+			if c := context.Cause(ctx); errors.Is(c, errRestart) || errors.Is(c, errAgentExited) || errors.Is(c, ErrSignedOut) {
+				return c
 			}
 			return refused(err)
 		}

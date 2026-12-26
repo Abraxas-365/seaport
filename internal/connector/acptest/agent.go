@@ -25,7 +25,9 @@
 //     ship instead. Directives inside a message: "hold:" blocks the turn
 //     until the gate file (EnvLog + ".gate") exists, "tool:" emits one tool
 //     call, "ask: question|A|B" asks the people for an approval over
-//     POST /crew/approvals (as `seaport ask` does), "fail:" fails the turn.
+//     POST /crew/approvals (as `seaport ask` does), "fail:" fails the turn,
+//     "signout:" fails it as rness does when its sign-in is gone and
+//     "crash:" exits the process mid-turn.
 //   - Every request that matters is appended to the JSONL file EnvLog (see
 //     Record), the way a test asserts what the agent was told.
 package acptest
@@ -458,6 +460,15 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	}
 	if strings.Contains(said, "fail:") {
 		return acp.PromptResponse{}, acp.NewInternalError(map[string]any{"error": "the echo agent was told to fail"})
+	}
+	if strings.Contains(said, "signout:") {
+		// what rness answers when its subscription sign-in is gone
+		return acp.PromptResponse{}, acp.NewInternalError(map[string]any{"error": "turn failed: model failed after 1 attempts: " +
+			"refresh token revoked or already used: run `rness auth login` (http 400 Bad Request)"})
+	}
+	if strings.Contains(said, "crash:") {
+		// the process dies mid-turn (killed for memory, say)
+		os.Exit(3)
 	}
 	if strings.Contains(said, "hold:") && !a.hold(ctx) {
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
