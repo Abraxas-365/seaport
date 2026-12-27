@@ -220,7 +220,8 @@ web/                  React SPA, embedded (web.Dist) and served by httpx.SPA at 
   tests re-execute their own test binary as the agent (`acptest.Command`,
   `TestACPAgentMain` in `internal/bootstrap` and `internal/connector`; the
   `SEAPORT_TEST_ACP_*` variables pick its capabilities: load, resume, image,
-  systemprompt, steer, http, modes, options), so no fake harness binary or
+  systemprompt, steer, http, modes, options; `…_DEAD_MCP` names MCP
+  servers that refuse the session), so no fake harness binary or
   network is needed. Chat text is echoed as `echo: <text>`; a message may
   carry directives (`hold:` blocks until a gate file, `tool:`, `ask: q|A|B`,
   `fail:`, `signout:` fails as rness does without its sign-in, `crash:` exits
@@ -793,10 +794,15 @@ net/http mux; only `/healthz` answers 405.
   links the harness's sessions/sign-in into the state volume, clones or
   fetches the repos (git asks `seaport git-credential`, which asks the port
   each time: no token on disk), gives each thread a worktree
-  (`wt/<thread>`, branch `seaport/<thread>`), relays the port's
-  MCP on loopback (harnesses take plain-HTTP MCP only there) and runs the
-  connector (Claude Code in session mode `default`: its `auto` mode needs
-  Anthropic's classifier). A refused token ends it cleanly (no restart).
+  (`wt/<thread>`, branch `seaport/<thread>`), relays MCP servers on
+  loopback (`connector/relay.go`: the port's, since harnesses take plain-HTTP
+  MCP only there, and the profile's at `/servers/<name>` through the slot's
+  egress proxy, which a harness's MCP client may not use: rness's doesn't)
+  and runs the connector (Claude Code in session mode `default`: its `auto`
+  mode needs Anthropic's classifier). A refused token ends it cleanly (no
+  restart). A session the harness refuses because one of the profile's MCP
+  servers didn't start (rness's `mcpServers[i] failed to start`) is opened
+  without it (`connector.openWith`) and the agent is told in its next prompt.
 - Hosted network (`hosting/network.go`, migration 00018): the machine's
   `models: {<provider>: ${SECRET}}` (providers in `hosting/providers.go`,
   `hosting.Providers`) names an agent secret (checked like repo

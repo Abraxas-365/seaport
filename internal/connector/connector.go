@@ -57,7 +57,11 @@ type Config struct {
 	// MCPURL replaces the port's MCP address from the welcome (its public
 	// URL), for agents that reach the port by another address (a hosted
 	// slot: SEAPORT_URL).
-	MCPURL       string
+	MCPURL string
+	// RelayMCP, when set, answers the address the harness uses for one of
+	// the profile's MCP servers, given its name and URL (a hosted slot:
+	// mcpRelay). nil: the URL itself.
+	RelayMCP     func(name, url string) string
 	SessionsFile string
 	// Protect names environment variables the kit's env may not replace (a
 	// hosted slot's gateway and proxy settings).
