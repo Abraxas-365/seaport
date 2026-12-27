@@ -23,6 +23,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -119,6 +120,13 @@ const packageOptions: ChoiceOption<"no" | Exclude<PackageRequests, "">>[] = [
     icon: MessagesSquare,
     tone: "warning",
     description: "La pregunta sale también en el chat donde trabaja. Cualquiera en el chat podrá aprobar.",
+  },
+  {
+    value: "auto",
+    label: "Sí, sin aprobación",
+    icon: Zap,
+    tone: "danger",
+    description: "Lo que pida se instala sin que nadie lo revise, también si se lo sugiere alguien del chat o una página web.",
   },
 ]
 
@@ -981,11 +989,22 @@ function ProfileFields({
             onChange={(v) => set({ package_requests: v === "no" ? "" : v })}
             options={packageOptions}
             disabled={readOnly}
+            className="sm:grid-cols-2"
           />
           <FieldDescription>
-            Cuando le falta un programa (por ejemplo <Mono>ffmpeg</Mono>), lo pide y espera tu respuesta. Si lo apruebas,
-            se añade a su máquina y el agente se reinicia al terminar lo que está haciendo. El agente nunca instala nada
-            por su cuenta.
+            {p.package_requests === "auto" ? (
+              <>
+                Cuando le falta un programa de Debian (por ejemplo <Mono>ffmpeg</Mono>), lo pide y se añade a su máquina
+                sin esperar a nadie. El agente se reinicia al terminar lo que está haciendo. Lo instalado queda en su
+                configuración hasta que lo quites.
+              </>
+            ) : (
+              <>
+                Cuando le falta un programa (por ejemplo <Mono>ffmpeg</Mono>), lo pide y espera una respuesta. Si se
+                aprueba, se añade a su máquina y el agente se reinicia al terminar lo que está haciendo. Sin aprobación
+                no se instala nada.
+              </>
+            )}
           </FieldDescription>
         </Field>
       )}

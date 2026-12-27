@@ -33,7 +33,8 @@ type Commands interface {
 	StartBuild(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, input BuildAgent) (Build, error)
 	// RequestPackages asks people to install Debian packages in the hosted
 	// agent's machine (the agent itself, MCP request_packages): in Seaport
-	// and, when its config says so, in the conversation. Business when its
+	// and, when its config says so, in the conversation; or, when its config
+	// approves them by itself, starts installing them. Business when its
 	// config doesn't let it ask, it isn't hosted, it has them already or an
 	// earlier request is still open.
 	RequestPackages(ctx context.Context, organization identity.OrganizationID, input RequestPackages) (PackageRequest, error)
@@ -233,8 +234,9 @@ type PackageChat interface {
 }
 
 type Repository interface {
-	// CreatePackageRequest stores a pending request (Conflict while the
-	// agent has an open one; NotFound when it isn't hosted).
+	// CreatePackageRequest stores a pending request, or one already building
+	// when it is Automatic (Conflict while the agent has an open one;
+	// NotFound when it isn't hosted).
 	CreatePackageRequest(ctx context.Context, organization identity.OrganizationID, request PackageRequest) (PackageRequest, error)
 	PackageRequest(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID) (PackageRequest, error)
 	// PackageRequests lists requests newest first (at most MaxPackageRequests).

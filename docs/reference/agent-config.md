@@ -37,7 +37,7 @@ Each change makes a new, immutable version, and the agent runs its current one. 
 | `browser_detect` | boolean | `false` | | Needs `browser`. |
 | `browser_ignore_hosts` | list of string | empty | 32 | Needs `browser`. |
 | `alarms` | boolean | `false` | | The agent may set [alarms](../guides/alarms.md) for itself. |
-| `package_requests` | string | empty | empty, `platform` or `conversation` | A hosted agent may [ask for packages](../guides/hosting/package-requests.md). |
+| `package_requests` | string | empty | empty, `platform`, `conversation` or `auto` | A hosted agent may [ask for packages](../guides/hosting/package-requests.md). |
 | `machine` | object | none | 256 KiB as JSON (`agent.MaxMachine`) | Where a hosted agent runs. See [Machine](#machine). |
 
 A `machine` needs a `harness`. An agent the port hosts must keep both: the port refuses a save that drops them while it is hosted, and a save of `browser: true` whose machine has no browser engine.

@@ -454,6 +454,95 @@ func TestPackageRequestAnswersRace(t *testing.T) {
 	}
 }
 
+// Nobody decides: what the agent asks for is built and installed at once,
+// and the config says it was automatic. A build that fails is told and
+// changes nothing.
+func TestPackageRequestAuto(t *testing.T) {
+	r := startPackages(t, "auto")
+	_, version := r.machinePackages()
+	failed, msg, out := tool(t, r.mcp, "request_packages", map[string]any{"conversation_id": r.conv.String(), "packages": []string{"ffmpeg"}, "reason": "Convertir los videos"})
+	if failed || out["status"] != "building" || out["asked_in_chat"] != false || out["expires_at"] != nil {
+		t.Fatalf("request_packages: %s %+v", msg, out)
+	}
+	id, err := identity.ParsePackageRequestID(out["id"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.eventually("the build", func() bool { return r.builds("ffmpeg") == 1 })
+	if q := r.get(id); !q.Automatic || q.DecidedBy != "" || q.DecidedAt == nil || q.Approval != nil || q.State != hosting.PackagesBuilding {
+		t.Fatalf("request: %+v", q)
+	}
+	if code := r.answer(id, false); code != http.StatusUnprocessableEntity {
+		t.Fatalf("denying an automatic one: %d", code)
+	}
+	if _, v := r.machinePackages(); v != version {
+		t.Fatalf("config changed before the image was built: v%d", v)
+	}
+	r.rt.results <- "sha256:img2"
+	r.reaches(id, hosting.PackagesDone)
+	r.restarted(2, "sha256:img2")
+	r.told("installed: ffmpeg")
+	pkgs, v := r.machinePackages()
+	if by := r.configOf(r.agent.ID).CreatedBy; v != version+1 || !slices.Equal(pkgs, []string{"jq", "ffmpeg"}) || by != "worker (instalación automática)" {
+		t.Fatalf("saved config: v%d %v by %q", v, pkgs, by)
+	}
+	for _, s := range r.history() {
+		if s.Direction == ship.DirectionOut {
+			t.Fatalf("asked in the chat: %q", s.Text)
+		}
+	}
+
+	r.rt.results <- "fail:E: Unable to locate package ffmpegg"
+	q := r.request("Convertir los videos", "ffmpegg")
+	r.reaches(q.ID, hosting.PackagesFailed)
+	r.told(`no package "ffmpegg"`)
+	if _, now := r.machinePackages(); now != v {
+		t.Fatalf("a failed build changed the config: v%d", now)
+	}
+}
+
+// The mode is what approves: turned off while the image is built, nothing is
+// installed until a person retries it (then it is theirs); turned on while a
+// request waits for a person, it needs nobody any more and its question in
+// the chat closes.
+func TestPackageRequestAutoSwitched(t *testing.T) {
+	r := startPackages(t, "auto")
+	mode := func(m string) {
+		t.Helper()
+		if code, _ := r.saveConfig(r.agent.ID, func(b map[string]any) { b["package_requests"] = m }); code != http.StatusOK {
+			t.Fatalf("mode %q: %d", m, code)
+		}
+	}
+	q := r.request("Convertir los videos", "ffmpeg")
+	r.eventually("the build", func() bool { return r.builds("ffmpeg") == 1 })
+	mode("")
+	r.rt.results <- "sha256:img2"
+	got := r.reaches(q.ID, hosting.PackagesFailed)
+	if pkgs, _ := r.machinePackages(); !slices.Equal(pkgs, []string{"jq"}) || !strings.Contains(got.Detail, "without approval") {
+		t.Fatalf("installed with the mode off: %v, %+v", pkgs, got)
+	}
+	r.told("without approval")
+	if code := r.admin(http.MethodPost, "/api/v1/package-requests/"+q.ID.String()+"/retry", nil, nil); code != http.StatusOK {
+		t.Fatalf("retry: %d", code)
+	}
+	if got = r.reaches(q.ID, hosting.PackagesDone); got.Automatic || got.DecidedBy == "" {
+		t.Fatalf("a person's retry: %+v", got)
+	}
+	r.restarted(2, "sha256:img2")
+	r.told("[packages] installed: ffmpeg") // not "could not be installed: ffmpeg", read before
+
+	mode("conversation")
+	q = r.request("Ver la carpeta", "tree")
+	if q.State != hosting.PackagesPending || q.Approval == nil {
+		t.Fatalf("not asked in the chat: %+v", q)
+	}
+	mode("auto")
+	r.rt.results <- "sha256:img3"
+	if got = r.reaches(q.ID, hosting.PackagesDone); !got.Automatic || got.Approval != nil {
+		t.Fatalf("after the mode was turned on: %+v", got)
+	}
+}
+
 // A build that fails changes nothing and says which package doesn't exist;
 // retried, a config someone saves meanwhile keeps both changes.
 func TestPackageRequestFailsAndRetries(t *testing.T) {

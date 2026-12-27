@@ -114,6 +114,20 @@ describe("the conversation's banner", () => {
     expect(screen.getByRole("button", { name: "Instalar" })).toBeEnabled()
   })
 
+  it("says that nobody approved an automatic one, and when that was turned off meanwhile", () => {
+    const auto = request({ state: "building", automatic: true, approval_id: undefined })
+    const { unmount } = renderAt(<PackageBanners conversations={[auto.conversation_id]} />, seeded([auto]))
+    expect(screen.getByText(/instalación automática, sin aprobación/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument()
+    unmount()
+
+    const off = { ...auto, state: "failed" as const, ended_at: ago(1), detail: "the agent's config no longer installs packages without approval" }
+    renderAt(<PackageBanners conversations={[off.conversation_id]} />, seeded([off]))
+    expect(screen.getByText("Alguien quitó la instalación sin aprobación mientras se preparaba.")).toBeInTheDocument()
+    expect(screen.queryByText(/Su configuración no cambió/)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeEnabled()
+  })
+
   it("says why it failed and offers a retry only when it could work", () => {
     const failed = request({ state: "failed", decided_by: "Ana", decided_in_chat: true, ended_at: ago(1), detail: "the build took too long" })
     const { unmount } = renderAt(<PackageBanners conversations={[failed.conversation_id]} />, seeded([failed]))

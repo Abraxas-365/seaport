@@ -95,6 +95,18 @@ describe("AgentPage", () => {
     expect(within(ask).getByText(/Cualquiera en el chat podrá aprobar/)).toBeInTheDocument()
     await userEvent.setup().click(within(ask).getByRole("radio", { name: /apruebo en la plataforma/ }))
     expect(within(ask).getByRole("radio", { name: /apruebo en la plataforma/ })).toBeChecked()
+    expect(screen.getByText(/Sin aprobación no se instala nada/)).toBeInTheDocument()
+  })
+
+  it("offers installing with no approval, saying nobody reviews it", async () => {
+    const { qc, a } = seeded()
+    renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))
+    const ask = screen.getByRole("radiogroup", { name: "¿Puede pedir que le instalen programas?" })
+    const auto = within(ask).getByRole("radio", { name: /Sí, sin aprobación.*sin que nadie lo revise/ })
+    await userEvent.setup().click(auto)
+    expect(auto).toBeChecked()
+    expect(screen.getByText(/sin esperar a nadie/)).toBeInTheDocument()
+    expect(screen.queryByText(/Sin aprobación no se instala nada/)).not.toBeInTheDocument()
   })
 
   it("sets the AI access in one place: Claude through an account or a key, other keys stay", async () => {

@@ -17,6 +17,7 @@ it.each([
     "No se pudo instalar ffmpegg: Debian no tiene ningún programa llamado «ffmpegg».",
   ],
   ["approved, but they could not be installed: ffmpeg. Why: the build took too long. End of the build's output:\nE: x", "No se pudo instalar ffmpeg."],
+  ["could not be installed: ffmpeg. Why: the build took too long.", "No se pudo instalar ffmpeg."],
 ])("%s", (text, said) => expect(notice(text)).toBe(said))
 
 it("leaves alone what isn't a notice, or one it doesn't know", () => {

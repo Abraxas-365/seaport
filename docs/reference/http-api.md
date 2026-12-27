@@ -527,7 +527,7 @@ Debian packages hosted agents asked for ([Package requests](../guides/hosting/pa
 | `POST` | `/package-requests/{id}/answer` | `agents:write` | Body `{"install":true}` or `{"install":false}`. The request, decided by the caller. `422` when it was already decided or expired. |
 | `POST` | `/package-requests/{id}/retry` | `agents:write` | Builds a `failed` request again. The request. `422` in any other state. |
 
-`state` is `pending`, `building`, `restarting`, `done`, `denied`, `expired` or `failed`. A failed one says why in `detail`, `unknown_package` (the name Debian doesn't have, if that is why) and `log` (the end of the build's output). `approval_id` is the question in the chat, when it was asked there too.
+`state` is `pending`, `building`, `restarting`, `done`, `denied`, `expired` or `failed`. A failed one says why in `detail`, `unknown_package` (the name Debian doesn't have, if that is why) and `log` (the end of the build's output). `approval_id` is the question in the chat, when it was asked there too. `automatic` is `true` when the agent's config approved it and no person did; `decided_by` is empty then.
 
 ### Approvals
 

@@ -45,7 +45,8 @@ type profileFile struct {
 	// Alarms: the agent may set alarms for itself.
 	Alarms bool `json:"alarms"`
 	// PackageRequests: a hosted agent may ask for Debian packages ("",
-	// platform: approved in the web; conversation: in the chat too).
+	// platform: approved in the web; conversation: in the chat too; auto:
+	// installed with nobody approving).
 	PackageRequests string `json:"package_requests"`
 }
 
@@ -130,7 +131,7 @@ func setProfile(ctx context.Context, a *admin, ag agent.Agent, base string, args
 	detect := fs.String("browser-detect", "", "on|off: the connector detects sign-in, captcha and 2FA pages and asks the takeover itself")
 	ignore := fs.String("browser-ignore", "", "comma-separated sites the detector leaves alone (\"none\" clears)")
 	alarms := fs.String("alarms", "", "on|off: the agent may set alarms for itself (set_alarm: wake it later in a conversation)")
-	packages := fs.String("package-requests", "", "whether a hosted agent may ask for Debian packages, and where a person approves: none|platform (the web)|conversation (the same chat too: anyone in it)")
+	packages := fs.String("package-requests", "", "whether a hosted agent may ask for Debian packages, and where a person approves: none|platform (the web)|conversation (the same chat too: anyone in it)|auto (nobody: they are just installed)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

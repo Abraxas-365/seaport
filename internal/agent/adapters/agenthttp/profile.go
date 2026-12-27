@@ -55,8 +55,8 @@ type profileRequest struct {
 	BrowserIgnoreHosts []string `json:"browser_ignore_hosts"`
 	// Alarms: the agent may set alarms for itself.
 	Alarms bool `json:"alarms"`
-	// PackageRequests: "", "platform" or "conversation" (who may approve
-	// the packages a hosted agent asks for).
+	// PackageRequests: "", "platform", "conversation" or "auto" (who may
+	// approve the packages a hosted agent asks for; auto: nobody has to).
 	PackageRequests string `json:"package_requests"`
 	// Harness: rness | claude-code ("" = not set).
 	Harness string `json:"harness"`

@@ -1170,7 +1170,7 @@ net/http mux; only `/healthz` answers 405.
   `~/.rness/plans/puerto/package-requests.md`,
   `docs/guides/hosting/package-requests.md`): a hosted agent has no root, so
   with the profile's `package_requests` (`""` off | `platform` |
-  `conversation`) `crewmcp.addPackages` registers `request_packages`. The row
+  `conversation` | `auto`) `crewmcp.addPackages` registers `request_packages`. The row
   (`package_requests`, one open per agent) is the source of truth, moved only
   by conditional `PackageMove`s (from + attempt): pending → building →
   restarting → done, or denied | expired | failed. `hostingsvc.movePackages`
@@ -1184,7 +1184,12 @@ net/http mux; only `/healthz` answers 405.
   approvals routes (`ships:write`) refuse that kind, since installing needs
   `agents:write`. A config that leaves `conversation` mode meanwhile
   withdraws the question (`chatStillDecides`, checked before any answer is
-  taken): the chat no longer decides it. Event `agent.packages`.
+  taken): the chat no longer decides it. In `auto` mode (migration 00057)
+  nobody decides: the row is created already `building` with `automatic` set
+  and no `decided_by`; a request pending when the mode is turned on is
+  approved the same way, and an automatic one fails if the mode is off when
+  its packages would be saved (a person's retry clears `automatic`). Event
+  `agent.packages`.
 - Vaults (`vault`, migration 00037): an organization's shared memory. A vault
   (`vaults`, unique name `^[a-z0-9][a-z0-9_-]{0,63}$`, at most
   `SEAPORT_MAX_VAULTS` = 64 per organization, 0 = off, counted under

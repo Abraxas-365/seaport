@@ -308,6 +308,8 @@ Result:
 { "id": "…", "status": "pending", "packages": ["ffmpeg"], "asked_in_chat": false, "expires_at": "2026-01-03T15:04:05Z", "next": "…" }
 ```
 
+With `package_requests: auto` nobody has to approve: `status` is `building` and `expires_at` is left out.
+
 Errors: a name that isn't a Debian package name, packages the machine already has, a total over 100 packages, and another request of the agent still open.
 
 ### Vaults

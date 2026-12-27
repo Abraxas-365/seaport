@@ -189,6 +189,7 @@ export function PackageRequestCard({
 }
 
 function DecidedBy({ request: r }: { request: PackageRequest }) {
+  if (r.automatic) return " · instalación automática, sin aprobación"
   if (!r.decided_by) return null
   return (
     <>

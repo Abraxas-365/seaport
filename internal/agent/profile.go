@@ -96,9 +96,9 @@ type Profile struct {
 	// works. Off by default; an alarm already set does not fire while off.
 	Alarms bool `json:"alarms"`
 	// PackageRequests: a hosted agent may ask for Debian packages in its
-	// machine (MCP request_packages; a person decides): "" never,
-	// PackagesPlatform decided in Seaport only, PackagesConversation also
-	// by whoever answers in the chat it asked in.
+	// machine (MCP request_packages): "" never, PackagesPlatform a person
+	// decides in Seaport only, PackagesConversation also whoever answers in
+	// the chat it asked in, PackagesAuto installed with nobody deciding.
 	PackageRequests string `json:"package_requests"`
 	// Harness is the agent program (rness | claude-code; "" = not set):
 	// a hosted agent's base image, a remote one's suggested command (the
@@ -130,10 +130,12 @@ const (
 	LinkAlways = "always"
 )
 
-// PackageRequests values: who may approve the packages the agent asks for.
+// PackageRequests values: who may approve the packages the agent asks for
+// (PackagesAuto: nobody has to).
 const (
 	PackagesPlatform     = "platform"
 	PackagesConversation = "conversation"
+	PackagesAuto         = "auto"
 )
 
 // Skill is a SKILL.md: a name, when to use it, and its instructions.
@@ -199,7 +201,8 @@ type SaveProfile struct {
 	BrowserIgnoreHosts []string
 	// Alarms lets the agent set alarms for itself.
 	Alarms bool
-	// PackageRequests: "", PackagesPlatform or PackagesConversation.
+	// PackageRequests: "", PackagesPlatform, PackagesConversation or
+	// PackagesAuto.
 	PackageRequests string
 	// Harness is "" (not set), rness or claude-code.
 	Harness string
@@ -311,8 +314,10 @@ func (p SaveProfile) Validate() error {
 	if len(p.BrowserIgnoreHosts) > MaxIgnoreHosts {
 		return errx.InvalidField("browser_ignore_hosts", "at most "+strconv.Itoa(MaxIgnoreHosts)+" hosts can be ignored")
 	}
-	if p.PackageRequests != "" && p.PackageRequests != PackagesPlatform && p.PackageRequests != PackagesConversation {
-		return errx.InvalidField("package_requests", "package_requests must be empty, \"platform\" or \"conversation\"")
+	switch p.PackageRequests {
+	case "", PackagesPlatform, PackagesConversation, PackagesAuto:
+	default:
+		return errx.InvalidField("package_requests", "package_requests must be empty, \"platform\", \"conversation\" or \"auto\"")
 	}
 	if err := optionValue("harness", p.Harness); err != nil {
 		return err
