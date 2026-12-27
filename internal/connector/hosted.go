@@ -9,9 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -119,7 +117,7 @@ func Hosted(ctx context.Context, cfg HostedConfig) error {
 			return err
 		}
 	}
-	relay, err := startRelay(ctx, cfg.Server)
+	relay, err := startRelay(ctx, cfg.Server, http.ProxyFromEnvironment)
 	if err != nil {
 		return err
 	}
@@ -143,7 +141,8 @@ func Hosted(ctx context.Context, cfg HostedConfig) error {
 		err = Run(rctx, Config{
 			Reload: reload, SignInLost: lost,
 			Server: cfg.Server, Token: cfg.Token, AgentName: cfg.Slot, Concurrency: concurrency, Deliver: DeliverSteer,
-			Mode: h.mode, Cwd: cfg.Workspace, Command: h.command, SessionMeta: h.meta, Workdir: trees.dir, MCPURL: relay + "/mcp",
+			Mode: h.mode, Cwd: cfg.Workspace, Command: h.command, SessionMeta: h.meta, Workdir: trees.dir,
+			MCPURL: relay.portURL(), RelayMCP: relay.serverURL,
 			SessionsFile: filepath.Join(cfg.State, "connector", "sessions.json"),
 			Protect:      protected(), KitEnv: true,
 			Browser: ws.Browser, State: cfg.State,
@@ -161,9 +160,6 @@ func Hosted(ctx context.Context, cfg HostedConfig) error {
 		return err
 	}
 }
-
-// relayed are the port's paths the harness reaches through the relay.
-var relayed = []string{"/mcp"}
 
 // slotSet are the variables the port sets on a slot for its network (the
 // model gateway and the egress proxy).
@@ -230,36 +226,6 @@ func pinClaudeSettings(dir string) error {
 		return errx.Wrap(err, "write Claude Code's managed settings", errx.TypeInternal)
 	}
 	return nil
-}
-
-// startRelay serves the port's MCP on loopback until ctx ends and answers
-// its base URL: harnesses take plain-HTTP MCP servers only on loopback,
-// and the port may be reached over plain HTTP on the host's network.
-func startRelay(ctx context.Context, server string) (string, error) {
-	target, err := url.Parse(server)
-	if err != nil {
-		return "", errx.Wrap(err, "port URL", errx.TypeValidation)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return "", errx.Wrap(err, "start the MCP relay", errx.TypeInternal)
-	}
-	proxy := &httputil.ReverseProxy{
-		Rewrite:       func(r *httputil.ProxyRequest) { r.SetURL(target); r.Out.Host = target.Host },
-		FlushInterval: -1, // streamed MCP responses
-	}
-	mux := http.NewServeMux()
-	for _, p := range relayed {
-		mux.Handle(p, proxy)
-		mux.Handle(p+"/", proxy)
-	}
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	go func() {
-		<-ctx.Done()
-		_ = srv.Close()
-	}()
-	return "http://" + ln.Addr().String(), nil
 }
 
 // harness is how agent-run runs a harness: its ACP command, the session

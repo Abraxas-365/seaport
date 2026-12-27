@@ -84,6 +84,10 @@ A header may only name a secret the agent has. The port fills the value in when 
 > [!NOTE]
 > The harness must support HTTP MCP servers to use the profile's skills and MCP servers. If it doesn't, the connector logs a warning and they are not available to it.
 
+A hosted agent reaches these servers through the slot's [egress proxy](hosting/network.md#egress-proxy), so add each server's host to `machine.network.egress`.
+
+If rness can't start one of the servers, the connector opens the conversation without it, tells the agent which tools are missing and logs a warning. The server is tried again the next time the conversation's session is opened, for example after a config change or a restart of the slot.
+
 ## Secrets
 
 Secrets keep credentials out of the profile and out of your repository.

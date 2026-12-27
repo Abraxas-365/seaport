@@ -18,6 +18,8 @@
 //     extension _meta.rness.steer, answered by _rness/steer), http (HTTP
 //     MCP servers), modes and options (a session mode and a model option the
 //     connector may set).
+//   - EnvDeadMCP: comma separated names of MCP servers that don't start; a
+//     session that asks for one is refused, as rness does.
 //   - session/prompt echoes the last chat message of the prompt as
 //     "echo: <text>" (an agent_message_chunk) and ends with end_turn. The
 //     prompt's own last line is the connector's boilerplate, so the echo
@@ -42,6 +44,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,6 +65,9 @@ const (
 	// EnvEnvNames lists environment variables whose values the start
 	// record carries (the kit's env reaches the agent through it).
 	EnvEnvNames = "SEAPORT_TEST_ACP_ENV"
+	// EnvDeadMCP lists MCP servers (by name) that never start: a session
+	// setup naming one is refused as rness refuses it.
+	EnvDeadMCP = "SEAPORT_TEST_ACP_DEAD_MCP"
 )
 
 // Record is one line of the log.
@@ -355,18 +361,40 @@ func (a *agent) options() []acp.SessionConfigOption {
 	}}}
 }
 
+// startMCP refuses a session setup naming a server of EnvDeadMCP, with
+// rness's error.
+func startMCP(servers []acp.McpServer) error {
+	dead := strings.Split(os.Getenv(EnvDeadMCP), ",")
+	for i, s := range servers {
+		if s.Http != nil && slices.Contains(dead, s.Http.Name) {
+			return acp.NewInternalError(map[string]any{"error": fmt.Sprintf(
+				"mcpServers[%d] failed to start: mcp '%s': MCP HTTP request failed", i, s.Http.Name)})
+		}
+	}
+	return nil
+}
+
 func (a *agent) NewSession(_ context.Context, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+	if err := startMCP(p.McpServers); err != nil {
+		return acp.NewSessionResponse{}, err
+	}
 	id := acp.SessionId(fmt.Sprintf("echo-%d-%d", os.Getpid(), a.seq.Add(1)))
 	a.write(Record{Kind: "new", Session: string(id), Cwd: p.Cwd})
 	return acp.NewSessionResponse{SessionId: id, Modes: a.modes(), ConfigOptions: a.options()}, nil
 }
 
 func (a *agent) LoadSession(_ context.Context, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
+	if err := startMCP(p.McpServers); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
 	a.write(Record{Kind: "load", Session: string(p.SessionId), Cwd: p.Cwd})
 	return acp.LoadSessionResponse{Modes: a.modes(), ConfigOptions: a.options()}, nil
 }
 
 func (a *agent) ResumeSession(_ context.Context, p acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	if err := startMCP(p.McpServers); err != nil {
+		return acp.ResumeSessionResponse{}, err
+	}
 	a.write(Record{Kind: "resume", Session: string(p.SessionId), Cwd: p.Cwd})
 	return acp.ResumeSessionResponse{Modes: a.modes(), ConfigOptions: a.options()}, nil
 }

@@ -5,11 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +55,9 @@ type Agent struct {
 	// instructions (agents without systemPrompt) or the news that they
 	// changed; kept until a turn with it succeeds.
 	briefs map[acp.SessionId]brief
+	// dropped: the profile's MCP servers a session was opened without,
+	// until a turn that told the agent succeeds.
+	dropped map[acp.SessionId][]string
 	// failures counts turns failed in a row (the release backoff).
 	failures int
 	// jobs is the work in flight and the browser's state, shared by every
@@ -149,7 +155,7 @@ func StartAgent(ctx context.Context, cfg Config, kit *agent.Kit, browser *Browse
 	a := &Agent{cfg: cfg, kit: kit, cmd: cmd, browser: browser, done: make(chan struct{}), wire: &wire{},
 		sessions: map[string]savedSession{}, open: map[string]acp.SessionId{},
 		opening: map[string]*sync.Mutex{}, answers: map[acp.SessionId]*strings.Builder{},
-		feeds: map[acp.SessionId]*feed{}, briefs: map[acp.SessionId]brief{}, signedOut: make(chan struct{})}
+		feeds: map[acp.SessionId]*feed{}, briefs: map[acp.SessionId]brief{}, dropped: map[acp.SessionId][]string{}, signedOut: make(chan struct{})}
 	cmd.Stderr = os.Stderr
 	cmd.Env = os.Environ()
 	// The agent's own tools (`seaport reply -file`, `seaport github-token`)
@@ -295,6 +301,10 @@ func (a *Agent) Prompt(ctx context.Context, thread identity.ThreadID, text strin
 	if briefed {
 		text = brief.text + text
 	}
+	dropped := a.dropped[sid]
+	if len(dropped) > 0 {
+		text = droppedNote(dropped) + text
+	}
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
@@ -320,6 +330,7 @@ func (a *Agent) Prompt(ctx context.Context, thread identity.ThreadID, text strin
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	delete(a.dropped, sid)
 	return buf.String(), nil
 }
 
@@ -433,10 +444,73 @@ func (a *Agent) mcpServers() []acp.McpServer {
 			for _, h := range s.Headers {
 				hs = append(hs, acp.HttpHeader{Name: h.Name, Value: h.Value})
 			}
-			out = append(out, acp.McpServer{Http: &acp.McpServerHttpInline{Name: s.Name, Type: "http", Url: s.URL, Headers: hs}})
+			u := s.URL
+			if a.cfg.RelayMCP != nil {
+				u = a.cfg.RelayMCP(s.Name, u)
+			}
+			out = append(out, acp.McpServer{Http: &acp.McpServerHttpInline{Name: s.Name, Type: "http", Url: u, Headers: hs}})
 		}
 	}
 	return out
+}
+
+// refusedServerText finds which MCP server a harness's session error is
+// about: its index in the request's mcpServers and its name (rness:
+// "mcpServers[2] failed to start: mcp 'docs': …").
+var refusedServerText = regexp.MustCompile(`mcpServers\[(\d{1,3})\] failed to start: mcp '([^']*)'`)
+
+// refusedServer is the index in servers of the profile's MCP server a
+// session was refused for (false: another error, or a server the session
+// can't go without: Seaport's own and the browser's).
+func refusedServer(err error, servers []acp.McpServer) (int, bool) {
+	var re *acp.RequestError
+	if !errors.As(err, &re) {
+		return 0, false
+	}
+	m := refusedServerText.FindStringSubmatch(re.Error())
+	if m == nil {
+		return 0, false
+	}
+	i, _ := strconv.Atoi(m[1])
+	if i >= len(servers) || servers[i].Http == nil || servers[i].Http.Name != m[2] || m[2] == "seaport" {
+		return 0, false
+	}
+	return i, true
+}
+
+// openWith calls open with the servers, again without each of the
+// profile's servers the harness refuses the session for: one that is down
+// must not keep the agent from its conversations. It answers the servers
+// left and the names of those dropped.
+func openWith(servers []acp.McpServer, open func([]acp.McpServer) error) (left []acp.McpServer, dropped []string, err error) {
+	for {
+		err = open(servers)
+		i, ok := refusedServer(err, servers)
+		if !ok {
+			return servers, dropped, err
+		}
+		slog.Warn("an MCP server of the profile did not start; opening the session without it", "server", servers[i].Http.Name, "err", err)
+		dropped = append(dropped, servers[i].Http.Name)
+		servers = slices.Delete(slices.Clone(servers), i, i+1)
+	}
+}
+
+// droppedNote tells the agent which of its MCP servers a session lacks.
+func droppedNote(names []string) string {
+	return "[seaport] These MCP servers of your profile did not start, so their tools are missing for now: " +
+		strings.Join(names, ", ") + ". Work without them; if a task needs one, say it is unavailable.\n\n"
+}
+
+// noteDropped has the session's next prompt say which servers it lacks
+// (none: nothing to say, whatever an earlier opening lacked).
+func (a *Agent) noteDropped(sid acp.SessionId, names []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(names) == 0 {
+		delete(a.dropped, sid)
+		return
+	}
+	a.dropped[sid] = names
 }
 
 // Dir is the working directory of the thread's session: the hosted slot's
@@ -478,23 +552,27 @@ func (a *Agent) sessionFor(ctx context.Context, thread identity.ThreadID) (acp.S
 	if err != nil {
 		return "", err
 	}
+	var dropped []string
 	if hasSaved {
 		var err error
 		var options []acp.SessionConfigOption
 		var modes *acp.SessionModeState
-		switch {
-		case a.caps.SessionCapabilities.Resume != nil:
-			var r acp.ResumeSessionResponse
-			r, err = a.conn.ResumeSession(ctx, acp.ResumeSessionRequest{SessionId: saved.ID, Cwd: cwd, McpServers: servers, Meta: a.cfg.SessionMeta})
-			options, modes = r.ConfigOptions, r.Modes
-		case a.caps.LoadSession:
-			var r acp.LoadSessionResponse
-			r, err = a.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: saved.ID, Cwd: cwd, McpServers: servers, Meta: a.cfg.SessionMeta})
-			options, modes = r.ConfigOptions, r.Modes
-		default:
-			err = errx.Business("agent can't resume sessions")
-		}
+		servers, dropped, err = openWith(servers, func(servers []acp.McpServer) error {
+			switch {
+			case a.caps.SessionCapabilities.Resume != nil:
+				r, err := a.conn.ResumeSession(ctx, acp.ResumeSessionRequest{SessionId: saved.ID, Cwd: cwd, McpServers: servers, Meta: a.cfg.SessionMeta})
+				options, modes = r.ConfigOptions, r.Modes
+				return err
+			case a.caps.LoadSession:
+				r, err := a.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: saved.ID, Cwd: cwd, McpServers: servers, Meta: a.cfg.SessionMeta})
+				options, modes = r.ConfigOptions, r.Modes
+				return err
+			default:
+				return errx.Business("agent can't resume sessions")
+			}
+		})
 		if err == nil {
+			a.noteDropped(saved.ID, dropped)
 			a.remember(key, saved, false)
 			a.setMode(ctx, saved.ID, modes)
 			a.configure(ctx, saved.ID, options)
@@ -504,10 +582,16 @@ func (a *Agent) sessionFor(ctx context.Context, thread identity.ThreadID) (acp.S
 		}
 		slog.Warn("could not resume agent session; starting a new one", "thread", key, "err", err)
 	}
-	resp, err := a.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: servers, Meta: a.cfg.SessionMeta})
+	var resp acp.NewSessionResponse
+	_, more, err := openWith(servers, func(servers []acp.McpServer) error {
+		var err error
+		resp, err = a.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: servers, Meta: a.cfg.SessionMeta})
+		return err
+	})
 	if err != nil {
 		return "", errx.Wrap(err, "agent new session", errx.TypeExternal)
 	}
+	a.noteDropped(resp.SessionId, append(dropped, more...))
 	fresh := savedSession{ID: resp.SessionId, Seen: &seenMark{}}
 	if a.kit != nil && (a.wire.prompt == "" || a.wire.Supported()) {
 		// the system prompt (or nothing) hands the instructions over

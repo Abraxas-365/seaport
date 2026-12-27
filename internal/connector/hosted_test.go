@@ -438,9 +438,13 @@ func TestRelay(t *testing.T) {
 	t.Cleanup(srv.Close)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	base, err := startRelay(ctx, srv.URL)
-	if err != nil || !strings.HasPrefix(base, "http://127.0.0.1:") {
-		t.Fatalf("relay: %q %v", base, err)
+	relay, err := startRelay(ctx, srv.URL, http.ProxyFromEnvironment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := relay.base
+	if !strings.HasPrefix(base, "http://127.0.0.1:") || relay.portURL() != base+"/mcp" {
+		t.Fatalf("relay: %q", base)
 	}
 	get := func(path string) (int, string) {
 		req, _ := http.NewRequest(http.MethodGet, base+path, nil)

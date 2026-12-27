@@ -104,6 +104,8 @@ machine:
 
 The harnesses' web tools go through the proxy on their own: rness's base image always hands it `HTTPS_PROXY` as `rness.web.proxy`, and behind the proxy Claude Code's `WebFetch` skips its preflight call to `api.anthropic.com` (the port turns on `skipWebFetchPreflight` in its managed settings), so the hosts you list are the whole policy. That preflight is also Anthropic's check against known-bad domains. With `*`, an agent that reads untrusted content can be told to send data to any public host, so give `*` only to agents whose inputs you trust, or list hosts.
 
+The [MCP servers of the profile](../profiles.md#mcp-servers) go through the proxy too: the slot relays them on loopback, so it works even with a harness whose MCP client can't use a proxy. List their hosts like any other.
+
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
 | `SEAPORT_EGRESS_ADDR` | off | Listen address, such as `:8741`. Must be `host:port`. |

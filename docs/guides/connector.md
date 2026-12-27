@@ -140,6 +140,7 @@ To have the port run the harness for you instead, see [Hosted agents](hosting/ho
 | "this organization already has as many agents connected as it allows" | the connection limit is reached; disconnect one, or raise `SEAPORT_MAX_CREW_CONNECTIONS` |
 | "ACP initialize (is the command an ACP agent?…)" | the command after `--` isn't an ACP agent, for example `rness` without `--acp` |
 | "the agent can't use HTTP MCP servers" / "can't use the reply tool" | the harness lacks HTTP MCP; use `-auto-reply`, and expect profile skills and MCP servers to be unavailable |
+| "an MCP server of the profile did not start; opening the session without it" | the server named is down, refuses the headers, or (hosted) its host isn't in `machine.network.egress`. The agent works without its tools until the session is opened again |
 | "the agent can't take messages mid-turn" | the harness can't steer; messages queue for the next turn (informational) |
 | Messages wait and nothing happens | check that the agent is on the dock's team, the chat is allowed, and the agent shows as connected in **Agentes**. See [Message lifecycle](../explanation/message-lifecycle.md) |
 | "port connection lost, reconnecting" | transient; the connector retries on its own |

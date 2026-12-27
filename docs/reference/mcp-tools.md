@@ -397,6 +397,6 @@ You don't configure this by hand with `seaport connect` or a hosted agent.
 3. It does so only when the harness says it accepts HTTP MCP servers (`mcpCapabilities.http`). Without that, the harness gets no MCP servers.
 4. After Seaport's, the connector adds the [profile](agent-profile.md)'s `mcp_servers`, with their headers resolved from the agent's secrets.
 
-A hosted slot's connector relays the port's MCP over loopback, because harnesses take plain-HTTP MCP servers only there.
+A hosted slot's connector relays the port's MCP over loopback, because harnesses take plain-HTTP MCP servers only there. It relays the profile's servers as well, through the slot's [egress proxy](../guides/hosting/network.md#egress-proxy).
 
 To use the tools from another MCP client, point it at `https://port.example.com/mcp` with a crew token as bearer. See [Connect an agent](../guides/connector.md).
