@@ -94,9 +94,12 @@ type PackageRequest struct {
 	// Approval is the question in the chat (nil: decided only in Seaport).
 	Approval *identity.ApprovalID `db:"approval_id" json:"approval_id,omitempty"`
 	// DecidedBy is the web user or, with DecidedInChat, the chat's sender.
-	DecidedBy     string     `db:"decided_by" json:"decided_by"`
-	DecidedInChat bool       `db:"decided_in_chat" json:"decided_in_chat"`
-	DecidedAt     *time.Time `db:"decided_at" json:"decided_at,omitempty"`
+	DecidedBy     string `db:"decided_by" json:"decided_by"`
+	DecidedInChat bool   `db:"decided_in_chat" json:"decided_in_chat"`
+	// Automatic: the agent's config approved it, no person did (DecidedBy
+	// is empty). A person's retry makes it theirs.
+	Automatic bool       `db:"automatic" json:"automatic"`
+	DecidedAt *time.Time `db:"decided_at" json:"decided_at,omitempty"`
 	// Attempt counts the approvals and retries; AttemptedAt is the last
 	// one's time (a build that failed before it isn't this attempt's).
 	Attempt     int        `db:"attempt" json:"-"`
@@ -177,6 +180,8 @@ type PackageMove struct {
 	// By and InChat are who decided (To building or denied).
 	By     string
 	InChat bool
+	// Automatic: the agent's config decided, not a person (To building).
+	Automatic bool
 	// Detail and UnknownPackage say why it failed.
 	Detail         string
 	UnknownPackage string

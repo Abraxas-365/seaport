@@ -228,7 +228,7 @@ func TestLinkHomeWorkSurvivesARestart(t *testing.T) {
 	cfg := HostedConfig{Harness: hosting.HarnessRness, Home: t.TempDir(), State: t.TempDir()}
 	write(filepath.Join(cfg.Home, ".cache", "pip", "index"), "image")
 	write(filepath.Join(cfg.Home, ".rness", "init.lua"), "harness") // not the agent's work: untouched
-	if err := linkHomeWork(cfg); err != nil {
+	if err := linkHomeWork(cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(filepath.Join(cfg.State, homeWorkDir, ".cache", "pip", "index")); got != "image" {
@@ -250,7 +250,7 @@ func TestLinkHomeWorkSurvivesARestart(t *testing.T) {
 	// again but stays the image's; the agent's files are back.
 	cfg.Home = t.TempDir()
 	write(filepath.Join(cfg.Home, ".cache", "pip", "index"), "image-v2")
-	if err := linkHomeWork(cfg); err != nil {
+	if err := linkHomeWork(cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(filepath.Join(cfg.Home, "Downloads", "report.pdf")); got != "pdf" {

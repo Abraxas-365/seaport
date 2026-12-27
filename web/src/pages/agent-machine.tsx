@@ -529,6 +529,11 @@ export function MachineSections({
                   ? "Minutos u horas (30m, 2h); 0 nunca. Un mensaje nuevo la vuelve a arrancar."
                   : "Como 30m o 2h, o 0."}
               </FieldDescription>
+              <FieldDescription>
+                Seaport no sabe si quedan subagentes o tareas en segundo plano: al cumplirse este tiempo se cortan. Si el
+                agente los usa, pon un tiempo mayor que lo que tardan. Un cambio de la máquina o una versión nueva también
+                reinicia la instancia cuando no está atendiendo mensajes.
+              </FieldDescription>
             </Field>
           </div>
         </ConfigSection>

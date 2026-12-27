@@ -221,7 +221,9 @@ func assemble(a agent.Agent, p agent.Profile, secrets []agent.SecretValue) (agen
 		Skills          []agent.Skill
 		Alarms          bool `json:",omitempty"`
 		PackageRequests bool `json:",omitempty"`
-	}{k, p.Skills, p.Alarms, p.PackageRequests != ""})
+		// The tool says whether a person decides.
+		PackagesAuto bool `json:",omitempty"`
+	}{k, p.Skills, p.Alarms, p.PackageRequests != "", p.PackageRequests == agent.PackagesAuto})
 	sum.Write(raw)
 	k.Revision = hex.EncodeToString(sum.Sum(nil))[:16]
 	return k, nil

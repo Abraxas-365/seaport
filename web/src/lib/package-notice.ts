@@ -13,7 +13,7 @@ const outcomes: [RegExp, (m: RegExpMatchArray) => string][] = [
   [new RegExp(`^denied by (.+): ${names}\\. Go on`), (m) => `${m[1]} decidió no instalar ${list(m[2])}.`],
   [new RegExp(`^nobody decided in time: ${names}\\. `), (m) => `Nadie decidió a tiempo si instalar ${list(m[1])}.`],
   [
-    new RegExp(`^approved, but they could not be installed: ${names}\\. (?:Debian has no package "([^"]+)")?`),
+    new RegExp(`^(?:approved, but they )?could not be installed: ${names}\\. (?:Debian has no package "([^"]+)")?`),
     (m) => `No se pudo instalar ${list(m[1])}${m[2] ? `: Debian no tiene ningún programa llamado «${m[2]}»` : ""}.`,
   ],
 ]

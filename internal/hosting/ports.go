@@ -33,7 +33,8 @@ type Commands interface {
 	StartBuild(ctx context.Context, organization identity.OrganizationID, agent identity.AgentID, input BuildAgent) (Build, error)
 	// RequestPackages asks people to install Debian packages in the hosted
 	// agent's machine (the agent itself, MCP request_packages): in Seaport
-	// and, when its config says so, in the conversation. Business when its
+	// and, when its config says so, in the conversation; or, when its config
+	// approves them by itself, starts installing them. Business when its
 	// config doesn't let it ask, it isn't hosted, it has them already or an
 	// earlier request is still open.
 	RequestPackages(ctx context.Context, organization identity.OrganizationID, input RequestPackages) (PackageRequest, error)
@@ -157,14 +158,14 @@ type Runtime interface {
 	// Start runs a slot's container (replacing a leftover one) with
 	// Seaport's fixed rules: uid 1000, read-only root, no capabilities,
 	// no new privileges, resource limits; its state volume (and workspace
-	// volume when persistent) created on first use.
+	// and home volumes when persistent) created on first use.
 	Start(ctx context.Context, slot StartSlot) error
 	// Stop stops a slot's container (StopTimeout, then killed) and
 	// removes it; its volumes stay. With run set, only a container of
 	// that run. A slot with no container is no error.
 	Stop(ctx context.Context, slot SlotRef, run string) error
 	// Remove removes whatever the runtime has of a slot: its container
-	// and its volumes (state and workspace).
+	// and its volumes (state, workspace and home).
 	Remove(ctx context.Context, slot SlotRef) error
 	// Slots lists the slots of port (LabelPort) the runtime has a
 	// container or volumes of.
@@ -233,8 +234,9 @@ type PackageChat interface {
 }
 
 type Repository interface {
-	// CreatePackageRequest stores a pending request (Conflict while the
-	// agent has an open one; NotFound when it isn't hosted).
+	// CreatePackageRequest stores a pending request, or one already building
+	// when it is Automatic (Conflict while the agent has an open one;
+	// NotFound when it isn't hosted).
 	CreatePackageRequest(ctx context.Context, organization identity.OrganizationID, request PackageRequest) (PackageRequest, error)
 	PackageRequest(ctx context.Context, organization identity.OrganizationID, id identity.PackageRequestID) (PackageRequest, error)
 	// PackageRequests lists requests newest first (at most MaxPackageRequests).

@@ -18,9 +18,10 @@ import (
 )
 
 // Package requests: a hosted agent (no root) asks for Debian packages and a
-// person decides. The row holds the state; the supervisor moves it on, one
-// conditional step at a time, so a port that stops at any point leaves
-// something the next round (here or in another process) goes on from.
+// person decides, or its config approves them all. The row holds the state;
+// the supervisor moves it on, one conditional step at a time, so a port that
+// stops at any point leaves something the next round (here or in another
+// process) goes on from.
 
 // packagesCfg is what package requests need besides hosting (BindPackages).
 type packagesCfg struct {
@@ -66,7 +67,8 @@ func (s *Service) RequestPackages(ctx context.Context, org identity.Organization
 		return hosting.PackageRequest{}, err
 	}
 	req := hosting.PackageRequest{ID: identity.NewPackageRequestID(), Agent: input.Agent, Conversation: input.Conversation,
-		Packages: want, Reason: text.Clean(input.Reason), ExpiresAt: time.Now().Add(hosting.PackageRequestTTL)}
+		Packages: want, Reason: text.Clean(input.Reason), ExpiresAt: time.Now().Add(hosting.PackageRequestTTL),
+		Automatic: p.PackageRequests == agent.PackagesAuto}
 	if p.PackageRequests == agent.PackagesConversation {
 		id := identity.NewApprovalID()
 		req.Approval = &id
@@ -90,6 +92,10 @@ func (s *Service) RequestPackages(ctx context.Context, org identity.Organization
 		}
 	}
 	s.events.Publish(org, hosting.EventPackages, r)
+	if r.Automatic {
+		slog.Info("package request", "agent", r.AgentName, "request", r.ID, "state", r.State, "packages", r.Packages, "automatic", true)
+		s.Wake(org, r.Agent)
+	}
 	return r, nil
 }
 
@@ -266,7 +272,9 @@ func (s *Service) movePackage(ctx context.Context, r hosting.PackageRequest, now
 
 // chatStillDecides withdraws a pending request's question once the agent's
 // config no longer lets the chat decide: an answer given there, even one not
-// taken yet, doesn't count and the request waits for one in Seaport.
+// taken yet, doesn't count and the request waits for one in Seaport. When
+// nobody has to approve any more, a "no" already given still denies it:
+// installing it anyway would go over what a person said.
 func (s *Service) chatStillDecides(ctx context.Context, r hosting.PackageRequest) (hosting.PackageRequest, error) {
 	if r.State != hosting.PackagesPending || r.Approval == nil || s.packages.chat == nil {
 		return r, nil
@@ -278,6 +286,19 @@ func (s *Service) chatStillDecides(ctx context.Context, r hosting.PackageRequest
 	if err := s.packages.chat.Withdraw(ctx, r.Organization, *r.Approval); err != nil {
 		return r, err
 	}
+	if p.PackageRequests == agent.PackagesAuto { // read once withdrawn: the answer is final
+		a, err := s.packages.chat.Question(ctx, r.Organization, *r.Approval)
+		if err != nil && !errx.IsType(err, errx.TypeNotFound) {
+			return r, err
+		}
+		if err == nil && a.Answered && !a.Install {
+			out, moved, err := s.settle(ctx, r, a)
+			if err != nil || !moved {
+				return r, err
+			}
+			return out, nil
+		}
+	}
 	out, err := s.repo.UnlinkPackageApproval(ctx, r.Organization, r.ID)
 	if err != nil {
 		return r, err
@@ -286,7 +307,8 @@ func (s *Service) chatStillDecides(ctx context.Context, r hosting.PackageRequest
 	return out, nil
 }
 
-// pendingPackages takes the chat's answer, or expires the request.
+// pendingPackages takes the chat's answer, expires the request, or approves
+// it when the agent's config was changed meanwhile to need nobody.
 func (s *Service) pendingPackages(ctx context.Context, r hosting.PackageRequest, now time.Time) (hosting.PackageRequest, bool, error) {
 	r, err := s.chatStillDecides(ctx, r)
 	if err != nil || r.State != hosting.PackagesPending { // decided meanwhile
@@ -302,10 +324,14 @@ func (s *Service) pendingPackages(ctx context.Context, r hosting.PackageRequest,
 			return s.settle(ctx, r, a)
 		}
 	}
-	if now.Before(r.ExpiresAt) {
-		return r, false, nil
+	if !now.Before(r.ExpiresAt) {
+		return s.move(ctx, r, hosting.PackageMove{To: hosting.PackagesExpired})
 	}
-	return s.move(ctx, r, hosting.PackageMove{To: hosting.PackagesExpired})
+	p, err := s.agents.Profile(ctx, r.Organization, r.Agent, 0)
+	if err != nil || p.PackageRequests != agent.PackagesAuto {
+		return r, false, err
+	}
+	return s.move(ctx, r, hosting.PackageMove{To: hosting.PackagesBuilding, Automatic: true})
 }
 
 // buildPackages builds the image of the agent's current config with the
@@ -323,6 +349,11 @@ func (s *Service) buildPackages(ctx context.Context, r hosting.PackageRequest) (
 	}
 	if !changed { // saved already (by this, before a restart, or by a person)
 		return s.move(ctx, r, hosting.PackageMove{To: hosting.PackagesRestarting, ConfigVersion: p.Version})
+	}
+	// The config is what approved it: turned off before the packages are
+	// saved (savePackages saves on this same version), they aren't.
+	if r.Automatic && p.PackageRequests != agent.PackagesAuto {
+		return s.failPackages(ctx, r, hosting.PackageMove{Detail: "the agent's config no longer installs packages without approval"})
 	}
 	req, err := s.buildRequest(r.Organization, hosting.Normalize(spec))
 	if err != nil {
@@ -363,7 +394,11 @@ func (s *Service) savePackages(ctx context.Context, r hosting.PackageRequest, p 
 	if err != nil {
 		return r, false, errx.Wrap(err, "encode machine", errx.TypeInternal)
 	}
-	input := p.Edit(clip(r.DecidedBy, text.MaxName/2) + " (lo pidió " + clip(r.AgentName, text.MaxName/3) + ")")
+	by := clip(r.DecidedBy, text.MaxName/2) + " (lo pidió " + clip(r.AgentName, text.MaxName/3) + ")"
+	if r.Automatic {
+		by = clip(r.AgentName, text.MaxName/2) + " (instalación automática)"
+	}
+	input := p.Edit(by)
 	input.Machine = machine
 	saved, err := s.packages.configs.SaveProfile(ctx, r.Organization, r.Agent, input)
 	switch {
@@ -426,7 +461,10 @@ func packagesOutcome(r hosting.PackageRequest) string {
 		return "nobody decided in time: " + names + ". Go on without them, or ask again if you still need them."
 	}
 	var b strings.Builder
-	b.WriteString("approved, but they could not be installed: " + names + ". ")
+	if !r.Automatic {
+		b.WriteString("approved, but they ")
+	}
+	b.WriteString("could not be installed: " + names + ". ")
 	if r.UnknownPackage != "" {
 		b.WriteString("Debian has no package " + strconv.Quote(r.UnknownPackage) + ": look for the right name before asking again.")
 		return b.String()

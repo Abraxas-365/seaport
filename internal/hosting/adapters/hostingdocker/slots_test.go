@@ -127,3 +127,62 @@ func TestExec(t *testing.T) {
 		t.Fatal("exec outlived its context")
 	}
 }
+
+// A persistent slot keeps its whole home between runs when its image can
+// keep it up to date; an ephemeral one, or an older image, starts on the
+// image's home each time. Remove takes the home's volume too.
+func TestStartKeepsTheHome(t *testing.T) {
+	r := dockerRuntime(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	id := strings.ReplaceAll(identity.NewAgentID().String()[:8], "-", "")
+	// The "agent" leaves a file in its home the first time and says whether
+	// it found one from an earlier run.
+	entry := "\nENTRYPOINT [\"sh\", \"-c\", \"test -e ~/work/f && echo kept || echo fresh; mkdir -p ~/work; touch ~/work/f; id -u; sleep 300\"]\nENV HOME=/home/agent"
+	both := hosting.LabelHomeCopy + `="1" ` + hosting.LabelHomeSync + `="1"`
+	current, old := "seaport-test-home-"+id+":new", "seaport-test-home-"+id+":old"
+	fakeBase(t, r, current, both+entry)
+	fakeBase(t, r, old, hosting.LabelHomeSync+`="1"`+entry)
+	for _, c := range []struct {
+		name, image string
+		persistent  bool
+		want        string
+	}{
+		{"persistent", current, true, "kept"},
+		{"ephemeral", current, false, "fresh"},
+		{"older image", old, true, "fresh"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ref := hosting.SlotRef{Organization: identity.OrganizationID(identity.NewAgentID()), Agent: identity.NewAgentID(), Index: 1}
+			t.Cleanup(func() { _ = r.Remove(context.Background(), ref) })
+			var out string
+			for _, run := range []string{"run-1", "run-2"} {
+				if err := r.Start(ctx, hosting.StartSlot{Slot: ref, Run: run, Name: "soporte-1", Port: "test-" + id,
+					Image: c.image, Persistent: c.persistent, Resources: hosting.Resources{CPUs: 1, MemoryMB: 256}}); err != nil {
+					t.Fatal(err)
+				}
+				for out = ""; !strings.Contains(out, "1000\n"); time.Sleep(100 * time.Millisecond) {
+					var err error
+					if out, err = r.Logs(ctx, ref, 10); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if run == "run-1" && !strings.Contains(out, "fresh") {
+					t.Fatalf("first run: %q", out)
+				}
+				if err := r.Stop(ctx, ref, run); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !strings.Contains(out, c.want) {
+				t.Fatalf("second run: %q, want %s", out, c.want)
+			}
+			if err := r.Remove(ctx, ref); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.api.VolumeInspect(ctx, homeVolume(ref), client.VolumeInspectOptions{}); err == nil {
+				t.Fatal("the home's volume is still there")
+			}
+		})
+	}
+}

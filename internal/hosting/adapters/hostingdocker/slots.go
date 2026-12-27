@@ -18,12 +18,13 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// Slot containers and volumes: seaport-slot-<key> (+ -state, -ws).
+// Slot containers and volumes: seaport-slot-<key> (+ -state, -ws, -home).
 const slotPrefix = "seaport-slot-"
 
 func containerName(ref hosting.SlotRef) string { return slotPrefix + ref.Key() }
 func stateVolume(ref hosting.SlotRef) string   { return slotPrefix + ref.Key() + "-state" }
 func workVolume(ref hosting.SlotRef) string    { return slotPrefix + ref.Key() + "-ws" }
+func homeVolume(ref hosting.SlotRef) string    { return slotPrefix + ref.Key() + "-home" }
 
 // slotLabels label a slot's container and volumes: the supervisor finds
 // them by port and slot.
@@ -44,11 +45,23 @@ func (r *Runtime) Start(ctx context.Context, s hosting.StartSlot) error {
 		return err
 	}
 	labels := slotLabels(s.Port, s.Slot)
+	// The home is a fresh anonymous volume seeded from the image at each
+	// start; the harness's sessions and sign-in live in the state volume,
+	// linked by agent-run. A persistent slot keeps the whole home in a
+	// volume of its own, when the image can keep it up to date
+	// (hosting.HomeImageDir).
+	home := mount.Mount{Type: mount.TypeVolume, Target: "/home/agent"}
+	if s.Persistent {
+		img, err := r.api.ImageInspect(ctx, s.Image)
+		if err != nil {
+			return errx.Wrap(err, "inspect the slot's image", errx.TypeExternal)
+		}
+		if img.Config != nil && img.Config.Labels[hosting.LabelHomeCopy] != "" && img.Config.Labels[hosting.LabelHomeSync] != "" {
+			home.Source, home.VolumeOptions = homeVolume(s.Slot), &mount.VolumeOptions{Labels: labels}
+		}
+	}
 	mounts := []mount.Mount{
-		// The home is a fresh anonymous volume seeded from the image at
-		// each start (the harness writes there); what must survive a
-		// restart lives in the state volume, linked by agent-run.
-		{Type: mount.TypeVolume, Target: "/home/agent"},
+		home,
 		{Type: mount.TypeVolume, Source: stateVolume(s.Slot), Target: hosting.StateDir,
 			VolumeOptions: &mount.VolumeOptions{Labels: labels}},
 		// /tmp is writable but small and not executable-proof: tools need it.
@@ -150,7 +163,7 @@ func (r *Runtime) remove(ctx context.Context, name, run string) error {
 		!cerrdefs.IsNotFound(err) && !cerrdefs.IsNotModified(err) {
 		return errx.Wrap(err, "stop the slot's container", errx.TypeExternal)
 	}
-	// RemoveVolumes takes the anonymous ones (home, ephemeral workspace);
+	// RemoveVolumes takes the anonymous ones (ephemeral home, workspace);
 	// named volumes stay.
 	if _, err := r.api.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true}); err != nil &&
 		!cerrdefs.IsNotFound(err) && !cerrdefs.IsConflict(err) {
@@ -163,7 +176,7 @@ func (r *Runtime) Remove(ctx context.Context, ref hosting.SlotRef) error {
 	if err := r.remove(ctx, containerName(ref), ""); err != nil {
 		return err
 	}
-	for _, v := range []string{stateVolume(ref), workVolume(ref)} {
+	for _, v := range []string{stateVolume(ref), workVolume(ref), homeVolume(ref)} {
 		if _, err := r.api.VolumeRemove(ctx, v, client.VolumeRemoveOptions{Force: true}); err != nil && !cerrdefs.IsNotFound(err) {
 			return errx.Wrap(err, "remove the slot's volume", errx.TypeExternal)
 		}

@@ -54,7 +54,8 @@ type SlotRef struct {
 }
 
 // Key is the slot's runtime name: stable, the same in every process, and
-// revealing nothing (container seaport-slot-<key>, volumes …-state, …-ws).
+// revealing nothing (container seaport-slot-<key>, volumes …-state, …-ws,
+// …-home).
 func (r SlotRef) Key() string {
 	sum := sha256.Sum256([]byte(r.Organization.String() + "/" + r.Agent.String() + "/" + strconv.Itoa(r.Index)))
 	return hex.EncodeToString(sum[:])[:12]
@@ -74,8 +75,8 @@ type StartSlot struct {
 	Harness string
 	// Resources bound the container.
 	Resources Resources
-	// Persistent keeps the workspace in a named volume (else it goes with
-	// the container).
+	// Persistent keeps the workspace and the home in named volumes (else
+	// they go with the container).
 	Persistent bool
 	// Env is the container's environment: the port's URL, the slot token,
 	// the slot name (SlotEnv).

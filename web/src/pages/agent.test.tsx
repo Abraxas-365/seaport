@@ -95,6 +95,18 @@ describe("AgentPage", () => {
     expect(within(ask).getByText(/Cualquiera en el chat podrá aprobar/)).toBeInTheDocument()
     await userEvent.setup().click(within(ask).getByRole("radio", { name: /apruebo en la plataforma/ }))
     expect(within(ask).getByRole("radio", { name: /apruebo en la plataforma/ })).toBeChecked()
+    expect(screen.getByText(/Sin aprobación no se instala nada/)).toBeInTheDocument()
+  })
+
+  it("offers installing with no approval, saying nobody reviews it", async () => {
+    const { qc, a } = seeded()
+    renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))
+    const ask = screen.getByRole("radiogroup", { name: "¿Puede pedir que le instalen programas?" })
+    const auto = within(ask).getByRole("radio", { name: /Sí, sin aprobación.*sin que nadie lo revise/ })
+    await userEvent.setup().click(auto)
+    expect(auto).toBeChecked()
+    expect(screen.getByText(/sin esperar a nadie/)).toBeInTheDocument()
+    expect(screen.queryByText(/Sin aprobación no se instala nada/)).not.toBeInTheDocument()
   })
 
   it("sets the AI access in one place: Claude through an account or a key, other keys stay", async () => {
@@ -149,6 +161,13 @@ describe("AgentPage", () => {
     expect(screen.getByRole("radio", { name: /Clave de API/ })).toHaveAttribute("aria-checked", "true")
     expect(screen.queryByRole("list", { name: "Cuentas de las instancias" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Guardar v/ })).toBeDisabled()
+  })
+
+  it("warns that background work is cut when the idle time passes", async () => {
+    const { qc, a } = seeded({ profile: { machine: newMachine({ idle_stop: "1h" }) } })
+    renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))
+    expect(await screen.findByLabelText("Detener sin trabajo tras")).toHaveValue("1h")
+    expect(screen.getByText(/no sabe si quedan subagentes o tareas en segundo plano/)).toBeInTheDocument()
   })
 
   it("lets a remote agent go without a harness or machine", async () => {

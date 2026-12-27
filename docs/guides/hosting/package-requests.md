@@ -1,8 +1,8 @@
 # Package requests
 
-Let a hosted agent ask for a program it is missing, and decide yourself whether it gets it.
+Let a hosted agent ask for a program it is missing, and choose who approves it: a person, or nobody.
 
-A hosted agent has no root in its machine: it can't run `apt install`. You can always add packages to its [machine](hosted-agents.md#the-machine) yourself. With package requests on, the agent asks instead: it names the Debian packages and says why, a person approves or not, and Seaport does the rest. The agent never installs anything as root on its own.
+A hosted agent has no root in its machine: it can't run `apt install`. You can always add packages to its [machine](hosted-agents.md#the-machine) yourself. With package requests on, the agent asks instead: it names the Debian packages and says why, a person approves or not (or the agent's config approves them all), and Seaport does the rest. In every mode Seaport installs the packages; the agent never gets root.
 
 ## Turn it on
 
@@ -14,13 +14,22 @@ seaport agents profile set <agent> -package-requests platform
 
 | Value | Who can approve |
 | :--- | :--- |
-| `none` (default) | Nobody: the agent doesn't get the tool. |
+| `none` (default) | Nobody: the agent doesn't get the tool and can't ask. Only people who edit its machine add packages. |
 | `platform` | People who may edit agents (`seaport:agents:write`), in the web app. |
 | `conversation` | The same people, and also anyone in the chat the agent is working. |
+| `auto` | No approval needed: what the agent asks for is installed. |
 
 With `conversation`, anyone in that chat can approve, including a customer. Use it only for agents whose chats hold people you trust with that. On a dock that doesn't reply (a webhook, Datadog) the question stays in the web app.
 
 In a config file it is `package_requests: platform` (see [Agent config](../../reference/agent-config.md)).
+
+### Install without approval
+
+With `auto` a request skips the decision and starts at **Preparando**. Nothing is asked in the web app or in the chat; the request still shows there while it installs, marked as automatic, and the new version of the config is saved under the agent's name.
+
+Nobody reviews what gets installed, so a message or a web page that talks the agent into asking for a package is enough to install it. Use `auto` for agents that work with people and content you trust. It covers Debian packages only: the agent still has no root, its network limits don't change, and the limits under [Before you approve](#before-you-approve) apply.
+
+Switching to `auto` while a request waits for a person approves that request too, unless someone already said no. Leaving `auto` during **Preparando** stops the request: it fails with nothing installed, and **Reintentar** installs it as your decision. Later than that the packages are already in the config, and they stay until you remove them there.
 
 ## Decide
 

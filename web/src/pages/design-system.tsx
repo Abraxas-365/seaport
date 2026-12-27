@@ -456,6 +456,7 @@ const samplePackages: PackageRequest = {
   log: "",
   decided_by: "",
   decided_in_chat: false,
+  automatic: false,
   config_version: 0,
   expires_at: iso(-3600),
   created_at: iso(120),
@@ -852,6 +853,7 @@ function Conversation() {
               now={now}
             />
             <PackageRequestCard request={{ ...samplePackages, id: "pk-4", state: "done", decided_by: "Luis" }} step={3} now={now} />
+            <PackageRequestCard request={{ ...samplePackages, id: "pk-6", state: "building", automatic: true }} step={0} now={now} />
             <PackageRequestCard
               request={{ ...samplePackages, id: "pk-5", packages: ["ffmpegg"], state: "failed", decided_by: "Luis", unknown_package: "ffmpegg", log: "E: Unable to locate package ffmpegg" }}
               step={-1}

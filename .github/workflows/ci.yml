@@ -223,6 +223,8 @@ jobs:
           HARNESS: ${{ matrix.target }}
         run: |
           test "$(docker inspect -f '{{.Config.User}} {{index .Config.Labels "io.seaport.base"}} {{index .Config.Labels "io.seaport.harness"}}' "$IMAGE")" = "1000:1000 1 $HARNESS"
+          # agent-run keeps a persistent home (hosting.LabelHomeSync)
+          test "$(docker inspect -f '{{index .Config.Labels "io.seaport.home-sync"}}' "$IMAGE")" = 1
           test "$(docker run --rm --entrypoint seaport "$IMAGE" version)" = "${{ github.sha }}"
           case "$HARNESS" in
             rness) docker run --rm --entrypoint rness "$IMAGE" --version ;;

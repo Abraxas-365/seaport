@@ -115,7 +115,8 @@ const HomeContext = "home"
 // home is handed back to uid 1000 after it), then back to the agent user,
 // then the harness home (spec.Home, over whatever setup wrote) and
 // `seaport home-setup` (connector.HomeSetup: the plugins it enables,
-// Seaport's lines kept). The script is SetupFile in the build context when
+// Seaport's lines kept), and last a copy of the finished home
+// (HomeImageDir). The script is SetupFile in the build context when
 // spec.Setup is set, the home HomeContext.
 func Dockerfile(spec Spec, base string) string {
 	var b strings.Builder
@@ -131,8 +132,26 @@ func Dockerfile(spec Spec, base string) string {
 		b.WriteString("COPY --chown=1000:1000 " + HomeContext + "/ /home/agent/\n")
 		b.WriteString("RUN /opt/seaport/bin/seaport home-setup\n")
 	}
+	// Last: the finished home, as the agent's own readable files.
+	b.WriteString("USER root\n")
+	b.WriteString("RUN rm -rf " + HomeImageDir + " && mkdir -p /opt/seaport && cp -a /home/agent " + HomeImageDir +
+		" \\\n && chown -R 1000:1000 " + HomeImageDir + " && chmod -R u+rX " + HomeImageDir + "\n")
+	b.WriteString("LABEL " + LabelHomeCopy + "=\"1\"\n")
+	b.WriteString("USER 1000:1000\n")
 	return b.String()
 }
+
+// HomeImageDir is the image's own copy of its home: a persistent slot's
+// home is a volume mounted over /home/agent, so agent-run reads here what
+// the image ships (connector.syncHome). It takes both sides: the image has
+// the copy (LabelHomeCopy, set by Dockerfile) and its base's agent-run
+// updates the home from it (LabelHomeSync, images/Dockerfile). Without
+// either (an older port's build, an older base) the home is a throwaway one.
+const (
+	HomeImageDir  = "/opt/seaport/home"
+	LabelHomeCopy = "io.seaport.home-copy"
+	LabelHomeSync = "io.seaport.home-sync"
+)
 
 // Browser stage: Debian's chromium (the base is bookworm-slim), Xvfb (the
 // virtual display it runs headed on: connector.startDisplay), fonts, a

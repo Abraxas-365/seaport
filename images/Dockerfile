@@ -106,7 +106,9 @@ RUN ln -s seaport /opt/seaport/bin/gh
 ENV PATH=/opt/seaport/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     HOME=/home/agent \
     LANG=C.UTF-8
+# home-sync: this agent-run keeps a persistent home up to date with the image.
 LABEL io.seaport.base="1" \
+      io.seaport.home-sync="1" \
       org.opencontainers.image.source="https://github.com/Abraxas-365/seaport"
 WORKDIR /workspace
 USER 1000:1000

@@ -103,18 +103,20 @@ export function packageTitle(r: PackageRequest): string {
 }
 
 const configChanged = (r: PackageRequest) => r.detail.includes("config was changed meanwhile")
+const autoTurnedOff = (r: PackageRequest) => r.detail.includes("no longer installs packages without approval")
 
 /** Why it couldn't be installed, in plain words (packageDetail has the technical ones). */
 export function packageFailure(r: PackageRequest): string {
   if (r.unknown_package) return `Debian no tiene ningún programa llamado «${r.unknown_package}».`
   if (r.detail.includes("took too long")) return "La instalación tardó demasiado y se canceló."
   if (configChanged(r)) return "Alguien cambió la configuración mientras tanto y quitó los programas."
+  if (autoTurnedOff(r)) return "Alguien quitó la instalación sin aprobación mientras se preparaba."
   if (r.detail.includes("can have at most")) return "La máquina ya tiene el máximo de programas."
   return "La instalación falló."
 }
 
 /** Whether the failure left the agent's config as it was. */
-export const configKept = (r: PackageRequest) => !configChanged(r)
+export const configKept = (r: PackageRequest) => !configChanged(r) && !autoTurnedOff(r)
 
 /** The server's reason and the end of the build's output. */
 export function packageDetail(r: PackageRequest): string {

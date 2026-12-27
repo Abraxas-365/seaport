@@ -95,7 +95,7 @@ export type LoginState =
 
 export type NotionVerificationState = "none" | "pending" | "verified"
 
-export type PackageRequests = "" | "platform" | "conversation"
+export type PackageRequests = "" | "platform" | "conversation" | "auto"
 
 /** PackageState is where a package request stands. */
 export type PackageState =
@@ -303,9 +303,9 @@ export interface AgentProfile {
   alarms: boolean
   /**
    * PackageRequests: a hosted agent may ask for Debian packages in its
-   * machine (MCP request_packages; a person decides): "" never,
-   * PackagesPlatform decided in Seaport only, PackagesConversation also
-   * by whoever answers in the chat it asked in.
+   * machine (MCP request_packages): "" never, PackagesPlatform a person
+   * decides in Seaport only, PackagesConversation also whoever answers in
+   * the chat it asked in, PackagesAuto installed with nobody deciding.
    */
   package_requests: PackageRequests
   /**
@@ -1270,6 +1270,11 @@ export interface PackageRequest {
   /** DecidedBy is the web user or, with DecidedInChat, the chat's sender. */
   decided_by: string
   decided_in_chat: boolean
+  /**
+   * Automatic: the agent's config approved it, no person did (DecidedBy
+   * is empty). A person's retry makes it theirs.
+   */
+  automatic: boolean
   decided_at?: string
   /** ConfigVersion is the config version that has the packages (0: none). */
   config_version: number

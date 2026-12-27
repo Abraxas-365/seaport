@@ -19,7 +19,7 @@ var packageMessages = pgerr.Messages{
 
 // packageColumns reads a request (r) with its agent's name (a).
 const packageColumns = `r.id, r.organization_id, r.agent_id, a.name AS agent_name, r.conversation_id, r.packages, r.reason,
-	r.state, r.detail, r.unknown_package, r.log, r.approval_id, r.decided_by, r.decided_in_chat, r.decided_at, r.attempt,
+	r.state, r.detail, r.unknown_package, r.log, r.approval_id, r.decided_by, r.decided_in_chat, r.automatic, r.decided_at, r.attempt,
 	r.attempted_at, r.config_version, r.expires_at, r.created_at, r.updated_at, r.ended_at, r.woken_at`
 
 const packageAgent = ` JOIN agents a ON a.organization_id = r.organization_id AND a.id = r.agent_id AND a.deleted_at IS NULL`
@@ -56,10 +56,14 @@ func (r *Repository) CreatePackageRequest(ctx context.Context, org identity.Orga
 	}
 	var row packageRow
 	if err := r.db.GetContext(ctx, &row, `WITH r AS (
-			INSERT INTO package_requests (organization_id, id, agent_id, conversation_id, packages, reason, approval_id, expires_at)
-			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8) RETURNING *)
+			INSERT INTO package_requests (organization_id, id, agent_id, conversation_id, packages, reason, approval_id, expires_at,
+			  automatic, state, attempt, decided_at, attempted_at)
+			SELECT $1, $2, $3, $4, $5::jsonb, $6, $7, $8, auto,
+			  CASE WHEN auto THEN 'building' ELSE 'pending' END, CASE WHEN auto THEN 1 ELSE 0 END,
+			  CASE WHEN auto THEN now() END, CASE WHEN auto THEN now() END
+			FROM (SELECT $9::bool AS auto) m RETURNING *)
 		SELECT `+packageColumns+` FROM r`+packageAgent,
-		org, in.ID, in.Agent, in.Conversation, string(raw), in.Reason, in.Approval, in.ExpiresAt); err != nil {
+		org, in.ID, in.Agent, in.Conversation, string(raw), in.Reason, in.Approval, in.ExpiresAt, in.Automatic); err != nil {
 		return in, pgerr.MapWith(err, "create package request", packageMessages)
 	}
 	return row.request()
@@ -94,6 +98,7 @@ func (r *Repository) MovePackageRequest(ctx context.Context, org identity.Organi
 			UPDATE package_requests SET state = $5, updated_at = now(), woken_at = NULL,
 			  decided_by = CASE WHEN $6::bool THEN $7 ELSE decided_by END,
 			  decided_in_chat = CASE WHEN $6::bool THEN $8 ELSE decided_in_chat END,
+			  automatic = CASE WHEN $6::bool THEN $14 ELSE automatic END,
 			  decided_at = CASE WHEN $6::bool THEN now() ELSE decided_at END,
 			  attempt = attempt + CASE WHEN $5 = 'building' THEN 1 ELSE 0 END,
 			  attempted_at = CASE WHEN $5 = 'building' THEN now() ELSE attempted_at END,
@@ -103,7 +108,7 @@ func (r *Repository) MovePackageRequest(ctx context.Context, org identity.Organi
 			WHERE organization_id = $1 AND id = $2 AND state = $3 AND attempt = $4 RETURNING *)
 		SELECT `+packageColumns+` FROM r`+packageAgent,
 		org, m.ID, string(m.From), m.Attempt, string(m.To), decided, m.By, m.InChat, m.Detail, m.UnknownPackage,
-		tail(m.Log), m.ConfigVersion, m.To.Open())
+		tail(m.Log), m.ConfigVersion, m.To.Open(), m.Automatic)
 	if pgerr.IsNoRows(err) {
 		return hosting.PackageRequest{}, false, nil
 	}
