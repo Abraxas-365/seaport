@@ -158,14 +158,14 @@ type Runtime interface {
 	// Start runs a slot's container (replacing a leftover one) with
 	// Seaport's fixed rules: uid 1000, read-only root, no capabilities,
 	// no new privileges, resource limits; its state volume (and workspace
-	// volume when persistent) created on first use.
+	// and home volumes when persistent) created on first use.
 	Start(ctx context.Context, slot StartSlot) error
 	// Stop stops a slot's container (StopTimeout, then killed) and
 	// removes it; its volumes stay. With run set, only a container of
 	// that run. A slot with no container is no error.
 	Stop(ctx context.Context, slot SlotRef, run string) error
 	// Remove removes whatever the runtime has of a slot: its container
-	// and its volumes (state and workspace).
+	// and its volumes (state, workspace and home).
 	Remove(ctx context.Context, slot SlotRef) error
 	// Slots lists the slots of port (LabelPort) the runtime has a
 	// container or volumes of.

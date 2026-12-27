@@ -35,6 +35,10 @@ type HostedConfig struct {
 	// Home, Workspace and State are the container's paths (tests move
 	// them).
 	Home, Workspace, State string
+	// HomeImage is the image's own copy of its home
+	// (hosting.HomeImageDir); "" when the home isn't kept between runs:
+	// it is then the image's already.
+	HomeImage string
 	// Self is this binary (git's credential helper).
 	Self string
 	// ClaudeManaged is where Claude Code's managed settings go
@@ -52,6 +56,7 @@ func HostedFromEnv() (HostedConfig, error) {
 		Server: strings.TrimRight(os.Getenv(hosting.EnvURL), "/"), Token: os.Getenv(hosting.EnvToken),
 		Slot: os.Getenv(hosting.EnvSlot), Harness: os.Getenv(hosting.EnvHarness),
 		Home: os.Getenv("HOME"), Workspace: hosting.WorkspaceDir, State: hosting.StateDir, Self: self,
+		HomeImage:     hosting.HomeImageDir,
 		ClaudeManaged: ClaudeManaged,
 	}
 	if cfg.Server == "" || cfg.Token == "" {
@@ -84,11 +89,20 @@ func Hosted(ctx context.Context, cfg HostedConfig) error {
 	if err != nil {
 		return err
 	}
+	if fi, err := os.Stat(cfg.HomeImage); !ws.Persistent || err != nil || !fi.IsDir() {
+		cfg.HomeImage = ""
+	}
+	kept := false // the home is one an earlier run left
+	if cfg.HomeImage != "" {
+		if kept, err = syncHome(cfg); err != nil {
+			return err
+		}
+	}
 	if err := linkState(cfg); err != nil {
 		return err
 	}
 	if ws.Persistent {
-		if err := linkHomeWork(cfg); err != nil {
+		if err := linkHomeWork(cfg, kept); err != nil {
 			return err
 		}
 	}
@@ -339,7 +353,8 @@ func fetchWorkspace(ctx context.Context, cfg HostedConfig) (hosting.Workspace, e
 }
 
 // statePath is a path of the home kept in the state volume across
-// restarts (the home itself is thrown away at stop).
+// restarts, in every workspace mode (an ephemeral home is thrown away at
+// stop).
 type statePath struct {
 	home, state string
 	dir         bool
@@ -377,6 +392,10 @@ var harnessState = map[string][]statePath{
 func linkState(cfg HostedConfig) error {
 	for _, p := range harnessState[cfg.Harness] {
 		home, state := filepath.Join(cfg.Home, p.home), filepath.Join(cfg.State, p.state)
+		image := home // what the image ships there
+		if cfg.HomeImage != "" {
+			image = filepath.Join(cfg.HomeImage, p.home)
+		}
 		if err := os.MkdirAll(filepath.Dir(home), 0o755); err != nil {
 			return errx.Wrap(err, "prepare the home", errx.TypeInternal)
 		}
@@ -388,12 +407,12 @@ func linkState(cfg HostedConfig) error {
 				return errx.Wrap(err, "prepare the state volume", errx.TypeInternal)
 			}
 			if p.seed {
-				if err := seedDir(home, state, p.keep); err != nil {
+				if err := seedDir(image, state, p.keep); err != nil {
 					return err
 				}
 			}
 		} else if _, err := os.Stat(state); os.IsNotExist(err) {
-			if raw, rerr := os.ReadFile(home); rerr == nil {
+			if raw, rerr := os.ReadFile(image); rerr == nil {
 				if err := os.WriteFile(state, raw, 0o600); err != nil {
 					return errx.Wrap(err, "seed the state volume", errx.TypeInternal)
 				}
@@ -409,11 +428,12 @@ func linkState(cfg HostedConfig) error {
 	return os.MkdirAll(filepath.Join(cfg.State, "connector"), 0o700)
 }
 
-// homeWork are the parts of the home that hold the agent's own work, not
-// the harness's: downloads, caches, tools it installed. In a persistent
-// workspace they live in the state volume (under homeWorkDir), so a slot
-// that stops and wakes finds them again; in an ephemeral one they go
-// with the home.
+// homeWork are parts of the home that hold the agent's own work: downloads,
+// caches, tools it installed. In a persistent workspace they live in the
+// state volume (under homeWorkDir), where slots kept them before the whole
+// home had a volume of its own (syncHome), and where they are kept still
+// when the image is too old for one; in an ephemeral one they go with the
+// home.
 var homeWork = []string{"Downloads", ".cache", ".local", ".npm", ".config"}
 
 const homeWorkDir = "home"
@@ -422,10 +442,15 @@ const homeWorkDir = "home"
 // at a path is moved in the first time only (it is the agent's from then
 // on, not the environment's, unlike the harness's seeded config); a path
 // the image doesn't have is created. Re-running on a fresh home (every
-// start) just links again.
-func linkHomeWork(cfg HostedConfig) error {
+// start) just links again. In a kept home, something of the agent's own in
+// a link's place (it removed the link and made the directory again) stays:
+// that home is a volume too.
+func linkHomeWork(cfg HostedConfig, kept bool) error {
 	for _, name := range homeWork {
 		home, state := filepath.Join(cfg.Home, name), filepath.Join(cfg.State, homeWorkDir, name)
+		if fi, err := os.Lstat(home); kept && err == nil && fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
 		if err := os.MkdirAll(filepath.Dir(state), 0o700); err != nil {
 			return errx.Wrap(err, "prepare the state volume", errx.TypeInternal)
 		}
@@ -611,8 +636,19 @@ func pruneEmpty(dir, root string) {
 // asks the port each time: no token on disk) and names the slot as the
 // commit author.
 func configureGit(ctx context.Context, cfg HostedConfig, ws hosting.Workspace) error {
+	// A persistent home keeps the agent's own ~/.gitconfig: one git can't
+	// read is put aside, or the slot would never start again.
+	own := filepath.Join(cfg.Home, ".gitconfig")
+	_ = os.Remove(own + ".lock") // of a git the last stop killed
+	if _, err := os.Lstat(own); err == nil &&
+		exec.CommandContext(ctx, "git", "config", "--file", own, "--list").Run() != nil && ctx.Err() == nil {
+		slog.Warn("git can't read the agent's ~/.gitconfig; moving it to ~/.gitconfig.broken")
+		if err := os.Rename(own, own+".broken"); err != nil {
+			return errx.Wrap(err, "put a broken .gitconfig aside", errx.TypeInternal)
+		}
+	}
 	set := func(args ...string) error {
-		return git(ctx, cfg.Home, nil, append([]string{"config", "--global"}, args...)...)
+		return git(ctx, cfg.Home, nil, append([]string{"config", "--global", "--replace-all"}, args...)...)
 	}
 	if err := set("user.name", ws.Slot); err != nil {
 		return err

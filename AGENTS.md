@@ -734,8 +734,13 @@ net/http mux; only `/healthz` answers 405.
   builds the agent's image if needed, mints the run's crew token (`crew_tokens.slot` = the
   index; 30 days, not counted against `crew.MaxTokens`, not listed with
   people's tokens) and runs the container (`hostingdocker`: read-only
-  root, caps dropped, no-new-privileges, uid 1000, throwaway home volume,
-  `<slot>-state` and `<slot>-ws` volumes, labeled `io.seaport.port` =
+  root, caps dropped, no-new-privileges, uid 1000,
+  `<slot>-state` volume, plus `<slot>-ws` and `<slot>-home` when the
+  workspace is persistent, else throwaway ones; the home volume needs an
+  image with `hosting.LabelHomeCopy` (its Dockerfile copied the finished home
+  to `HomeImageDir`) and `LabelHomeSync` (its base's agent-run updates the
+  volume from that copy, `connector.syncHome`), else it is throwaway too;
+  labeled `io.seaport.port` =
   `port_identity`, so ports sharing an engine leave each other's slots
   alone). Stop and failure revoke the token (its connections close).
   Every process runs the supervisor (`SupervisePeriod`, and on

@@ -135,14 +135,18 @@ A bash script that runs as root while the derived image is built, with `HOME=/ho
 
 What the agent does and keeps on disk between runs of a slot (a slot that stops after `idle_stop` and wakes for the next message):
 
-- `persistent` (the default): `/workspace` (repositories, each conversation's worktree, the files the agent creates there, the attachments it is handed) and the working parts of its home (`~/Downloads`, `~/.cache`, `~/.local`, `~/.npm`, `~/.config`) live in the slot's volumes and are there again at the next run. Each prompt tells the agent so.
+- `persistent` (the default): `/workspace` (repositories, each conversation's worktree, the files the agent creates there, the attachments it is handed) and its whole home (`/home/agent`) live in the slot's volumes and are there again at the next run. Each prompt tells the agent so. When a new image changes a file it ships in the home, the image's version replaces the slot's; one the agent had edited is kept next to it as `<name>.seaport-old`.
 - `ephemeral`: every run starts clean; the agent is told nothing persists.
 
-In both, the harness's configuration comes from the image (a new image replaces it), its sessions and sign-in live in the slot's state volume (a woken slot resumes its conversations either way), and `/tmp` is never kept. Volumes are per slot: an agent with several slots doesn't see one slot's files from another.
+A machine whose `image` derives from a Seaport base older than this feature keeps only `/workspace` and `~/Downloads`, `~/.cache`, `~/.local`, `~/.npm` and `~/.config`, until it is rebuilt on a newer base.
+
+In both, the harness configuration the image ships is always the image's (files the agent adds next to it stay in a persistent home), its sessions and sign-in live in the slot's state volume (a woken slot resumes its conversations either way), and `/tmp` is never kept. Volumes are per slot: an agent with several slots doesn't see one slot's files from another.
 
 ### idle_stop
 
 `"30m"`, `"2h"`, `"1h30m"`. A slot with no work for that long stops, and new work starts it again. `0` (or `never`) never stops it. The value must be whole minutes between one minute and 168 hours (7 days). The port stores it in canonical form.
+
+A slot counts as working while it handles a message, a sign-in is under way in it, or someone has its browser viewer open. Seaport doesn't know about subagents or background jobs the harness left running after it answered: they are cut when `idle_stop` passes. If the agent uses them, set a time longer than they take. A change of the machine or a new release also restarts a slot as soon as it isn't handling messages, without waiting for `idle_stop`. With a persistent workspace the files they wrote stay.
 
 ### concurrency
 

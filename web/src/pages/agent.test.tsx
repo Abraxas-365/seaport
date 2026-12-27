@@ -163,6 +163,13 @@ describe("AgentPage", () => {
     expect(screen.getByRole("button", { name: /Guardar v/ })).toBeDisabled()
   })
 
+  it("warns that background work is cut when the idle time passes", async () => {
+    const { qc, a } = seeded({ profile: { machine: newMachine({ idle_stop: "1h" }) } })
+    renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))
+    expect(await screen.findByLabelText("Detener sin trabajo tras")).toHaveValue("1h")
+    expect(screen.getByText(/no sabe si quedan subagentes o tareas en segundo plano/)).toBeInTheDocument()
+  })
+
   it("lets a remote agent go without a harness or machine", async () => {
     const { qc, a } = seeded({ hosted: false, profile: { harness: "", machine: null } })
     renderAt(<AgentPage />, qc, at(a.id, "#configuracion"))

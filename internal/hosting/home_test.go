@@ -180,6 +180,11 @@ func TestSpecHome(t *testing.T) {
 	if strings.Index(df, "USER 1000:1000") > strings.Index(df, "COPY --chown") {
 		t.Fatalf("home before setup:\n%s", df)
 	}
+	// The image's own copy of the home is taken last, when it is finished.
+	if strings.Index(df, "cp -a /home/agent "+HomeImageDir) < strings.Index(df, "seaport home-setup") ||
+		!strings.Contains(df, "LABEL "+LabelHomeCopy+"=") || !strings.HasSuffix(df, "USER 1000:1000\n") {
+		t.Fatalf("home copy:\n%s", df)
+	}
 }
 
 func TestHomeDigestNamesTheHarness(t *testing.T) {
